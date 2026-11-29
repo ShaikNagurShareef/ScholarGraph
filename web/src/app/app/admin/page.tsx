@@ -38,14 +38,14 @@ function Overview() {
     <>
       <PageHeader title="Platform overview" crumbs={[{ label: "Administration" }]} />
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <Kpi label="Users" value={fmtNum(d.users)} icon={Users} tone="blue" sub={`${d.orgs} organizations · ${d.workspaces} workspaces`} />
-        <Kpi label="Papers" value={fmtNum(d.papers)} icon={FileText} tone="teal" sub={`${status.ready ?? 0} ready · ${status.failed ?? 0} failed`} />
-        <Kpi label="Agent sessions" value={fmtNum(d.agent_sessions)} icon={Bot} tone="violet" sub={`${d.agent_sessions_7d} in last 7 days`} />
-        <Kpi label="Tokens consumed" value={fmtNum(d.input_tokens + d.output_tokens)} icon={Coins} tone="amber" sub={`${fmtNum(d.input_tokens)} in · ${fmtNum(d.output_tokens)} out`} />
-        <Kpi label="Verified claims" value={fmtNum(d.verified_claims)} icon={Quote} tone="green" sub={`of ${fmtNum(d.claims)} extracted`} />
-        <Kpi label="Equations" value={fmtNum(d.equations)} icon={Sigma} tone="pink" sub={`${fmtNum(d.results)} results · ${fmtNum(d.concepts)} concepts`} />
-        <Kpi label="Analyses" value={fmtNum(d.analyses)} icon={FlaskConical} tone="blue" sub={`${d.jobs_pending} jobs pending`} />
-        <Kpi label="Failed jobs" value={fmtNum(d.jobs_failed)} icon={CircleAlert} tone={d.jobs_failed ? "red" : "gray"} />
+        <Kpi label="Users" value={fmtNum(d.users)} icon={Users} tone="blue" sub={`${d.orgs} organizations · ${d.workspaces} workspaces`} href="/app/admin/users" hint="Registered accounts across all organizations" />
+        <Kpi label="Papers" value={fmtNum(d.papers)} icon={FileText} tone="teal" sub={`${status.ready ?? 0} ready · ${status.failed ?? 0} failed`} href="/app/admin/papers" hint="Every paper in every tenant, with extraction stats" />
+        <Kpi label="Agent sessions" value={fmtNum(d.agent_sessions)} icon={Bot} tone="violet" sub={`${d.agent_sessions_7d} in last 7 days`} href="/app/admin/activity" hint="Research queries and analyzer runs, each with a step-by-step trace" />
+        <Kpi label="Tokens consumed" value={fmtNum(d.input_tokens + d.output_tokens)} icon={Coins} tone="amber" sub={`${fmtNum(d.input_tokens)} in · ${fmtNum(d.output_tokens)} out`} href="/app/admin/activity" hint="Model tokens recorded per agent session" />
+        <Kpi label="Verified claims" value={fmtNum(d.verified_claims)} icon={Quote} tone="green" sub={`of ${fmtNum(d.claims)} extracted`} href="/app/admin/papers?status=ready" hint="Claims whose quote matched the source text verbatim" />
+        <Kpi label="Equations" value={fmtNum(d.equations)} icon={Sigma} tone="pink" sub={`${fmtNum(d.results)} results · ${fmtNum(d.concepts)} concepts`} href="/app/admin/papers?status=ready" hint="Equations extracted across all tenants" />
+        <Kpi label="Analyses" value={fmtNum(d.analyses)} icon={FlaskConical} tone="blue" sub={`${d.jobs_pending} jobs pending`} href="/app/admin/activity" hint="Stored analyzer reports: math, novelty, review, repos and more" />
+        <Kpi label="Failed jobs" value={fmtNum(d.jobs_failed)} icon={CircleAlert} tone={d.jobs_failed ? "red" : "gray"} href="/app/admin/papers?status=failed" hint="Ingest or analysis jobs that exhausted retries" />
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-3">

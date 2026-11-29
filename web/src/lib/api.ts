@@ -245,6 +245,22 @@ export interface PdfAnnotation {
   label: string; text: string; explanation: string;
 }
 export interface AnnotationsResponse { has_pdf: boolean; pages: number[][]; items: PdfAnnotation[] }
+export interface CorpusClaim {
+  id: string; paper_id: string; paper_title: string; year: number | null; kind: string; text: string; quote: string;
+  section: string; page: number | null; verified: boolean;
+}
+export interface CorpusEquation {
+  id: string; paper_id: string; paper_title: string; label: string; latex: string; role: string; page: number | null;
+  description: string; symbols: { symbol: string; meaning: string }[]; depends_on: string[];
+}
+export interface CorpusResult {
+  id: string; paper_id: string; paper_title: string; year: number | null; method: string; dataset: string; metric: string;
+  value: string; setting: string; is_proposed: boolean; verified: boolean;
+}
+export interface CorpusConcept {
+  id: string; kind: string; name: string; description: string; certified: boolean;
+  papers: { paper_id: string; paper_title: string; role: string }[];
+}
 export interface AnalysisOptions {
   venue?: string;
   mode?: string;
@@ -379,6 +395,10 @@ export const api = {
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   },
+  corpusClaims: (w: string) => req<CorpusClaim[]>(`${ws(w)}/claims`),
+  corpusEquations: (w: string) => req<CorpusEquation[]>(`${ws(w)}/equations`),
+  corpusResults: (w: string) => req<CorpusResult[]>(`${ws(w)}/results`),
+  corpusConcepts: (w: string) => req<CorpusConcept[]>(`${ws(w)}/concepts`),
   stats: (w: string) => req<Stats>(`${ws(w)}/stats`),
   retryPaper: (w: string, pid: string) =>
     withDrain(w, req<{ paper_id: string; job_id: string }>(`${ws(w)}/papers/${encodeURIComponent(pid)}/retry`, { method: "POST" })),

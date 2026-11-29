@@ -512,6 +512,66 @@ def paper_annotations(paper_id: str, refresh: bool = False, ctx=Depends(require(
                        "label": a.label, "text": a.text, "explanation": a.explanation} for a in anns]}
 
 
+# ---------------------------------------------------------------- corpus explorers
+def _titles(db: Session, ws_id: str) -> dict[str, tuple[str, int | None]]:
+    return {pid: (t or "", y) for pid, t, y in db.execute(
+        select(Paper.id, Paper.title, Paper.year).where(Paper.workspace_id == ws_id)).all()}
+
+
+@app.get("/workspaces/{workspace_id}/claims")
+def corpus_claims(kind: str | None = None, verified: bool | None = None, ctx=Depends(require("viewer")),
+                  db: Session = Depends(get_db)):
+    ws, _ = ctx
+    q = select(Claim).where(Claim.workspace_id == ws.id)
+    if kind:
+        q = q.where(Claim.kind == kind)
+    if verified is not None:
+        q = q.where(Claim.verified.is_(verified))
+    t = _titles(db, ws.id)
+    return [{"id": c.id, "paper_id": c.paper_id, "paper_title": t.get(c.paper_id, ("", None))[0],
+             "year": t.get(c.paper_id, ("", None))[1], "kind": c.kind, "text": c.text, "quote": c.quote,
+             "section": c.section, "page": c.page, "verified": c.verified}
+            for c in db.scalars(q.limit(2000)).all()]
+
+
+@app.get("/workspaces/{workspace_id}/equations")
+def corpus_equations(ctx=Depends(require("viewer")), db: Session = Depends(get_db)):
+    ws, _ = ctx
+    t = _titles(db, ws.id)
+    return [{"id": e.id, "paper_id": e.paper_id, "paper_title": t.get(e.paper_id, ("", None))[0], "label": e.label,
+             "latex": e.latex, "role": e.role, "page": e.page, "description": e.description,
+             "symbols": e.symbols, "depends_on": e.depends_on}
+            for e in db.scalars(select(Equation).where(Equation.workspace_id == ws.id).limit(2000)).all()]
+
+
+@app.get("/workspaces/{workspace_id}/results")
+def corpus_results(ctx=Depends(require("viewer")), db: Session = Depends(get_db)):
+    ws, _ = ctx
+    t = _titles(db, ws.id)
+    return [{"id": r.id, "paper_id": r.paper_id, "paper_title": t.get(r.paper_id, ("", None))[0],
+             "year": t.get(r.paper_id, ("", None))[1], "method": r.method, "dataset": r.dataset, "metric": r.metric,
+             "value": r.value, "setting": r.setting, "is_proposed": r.is_proposed, "verified": r.verified}
+            for r in db.scalars(select(Result).where(Result.workspace_id == ws.id).limit(5000)).all()]
+
+
+@app.get("/workspaces/{workspace_id}/concepts")
+def corpus_concepts(ctx=Depends(require("viewer")), db: Session = Depends(get_db)):
+    ws, _ = ctx
+    t = _titles(db, ws.id)
+    links: dict[str, list] = {}
+    for pc in db.scalars(select(PaperConcept).where(PaperConcept.workspace_id == ws.id)).all():
+        links.setdefault(pc.concept_id, []).append({"paper_id": pc.paper_id, "role": pc.role,
+                                                    "paper_title": t.get(pc.paper_id, ("", None))[0]})
+    for r in db.scalars(select(Result).where(Result.workspace_id == ws.id)).all():
+        for cid in (r.method_concept_id, r.dataset_concept_id, r.metric_concept_id):
+            if cid and not any(x["paper_id"] == r.paper_id for x in links.get(cid, [])):
+                links.setdefault(cid, []).append({"paper_id": r.paper_id, "role": "reports",
+                                                  "paper_title": t.get(r.paper_id, ("", None))[0]})
+    return [{"id": c.id, "kind": c.kind, "name": c.canonical_name, "description": c.description,
+             "certified": c.certified, "papers": links.get(c.id, [])}
+            for c in db.scalars(select(Concept).where(Concept.workspace_id == ws.id).limit(5000)).all()]
+
+
 @app.get("/workspaces/{workspace_id}/jobs")
 def list_jobs(ctx=Depends(require("viewer")), db: Session = Depends(get_db)):
     ws, _ = ctx

@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { DragEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { DragEvent, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   BookOpenCheck,
   FileText,
@@ -42,17 +42,31 @@ import {
   Textarea,
   toast,
   Input,
+  Tooltip,
 } from "@/components/ui";
 
 type Filter = "all" | "ready" | "active" | "failed";
 
 export default function LibraryPage() {
+  return (
+    <Suspense>
+      <Library />
+    </Suspense>
+  );
+}
+
+function Library() {
   const { wsId, me } = useWorkspace();
   const router = useRouter();
+  const params = useSearchParams();
   const [papers, setPapers] = useState<PaperSummary[] | null>(null);
   const [stats, setStats] = useState<Stats | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [filter, setFilter] = useState<Filter>("all");
+  const [filter, setFilter] = useState<Filter>((params.get("f") as Filter) || "all");
+  useEffect(() => {
+    const f = params.get("f") as Filter | null;
+    if (f) setFilter(f);
+  }, [params]);
   const [q, setQ] = useState("");
   const [adding, setAdding] = useState(false);
   const [retryingAll, setRetryingAll] = useState(false);
@@ -158,16 +172,34 @@ export default function LibraryPage() {
       />
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <Kpi label="Papers" value={stats ? fmtNum(stats.ready) : "—"} icon={FileText} tone="blue" sub={stats && stats.processing > 0 ? `${stats.processing} in progress` : undefined} />
-        <Kpi label="Concepts" value={stats ? fmtNum(stats.concepts) : "—"} icon={Lightbulb} tone="teal" />
+        <Kpi
+          label="Papers"
+          value={stats ? fmtNum(stats.ready) : "—"}
+          icon={FileText}
+          tone="blue"
+          sub={stats && stats.processing > 0 ? `${stats.processing} in progress` : undefined}
+          href="/app?f=ready#papers"
+          hint="Fully processed papers in this workspace"
+        />
+        <Kpi label="Concepts" value={stats ? fmtNum(stats.concepts) : "—"} icon={Lightbulb} tone="teal" href="/app/concepts" hint="Canonical tasks, methods, models, datasets and metrics, merged across papers" />
         <Kpi
           label="Verified claims"
           value={stats ? fmtNum(stats.verified_claims) : "—"}
           icon={Quote}
           tone="violet"
+          href="/app/claims?verified=verified"
+          hint="Claims whose supporting quote was found verbatim in the paper"
           sub={stats && stats.claims > 0 ? `${Math.round((100 * stats.verified_claims) / stats.claims)}% of ${fmtNum(stats.claims)}` : undefined}
         />
-        <Kpi label="Equations" value={stats ? fmtNum(stats.equations) : "—"} icon={Sigma} tone="amber" sub={stats ? `${fmtNum(stats.results)} results` : undefined} />
+        <Kpi
+          label="Equations"
+          value={stats ? fmtNum(stats.equations) : "—"}
+          icon={Sigma}
+          tone="amber"
+          sub={stats ? <Link href="/app/results" className="font-medium text-brand-700 hover:underline">{fmtNum(stats.results)} results →</Link> : undefined}
+          href="/app/equations"
+          hint="Display equations with roles, symbols and dependencies"
+        />
       </div>
 
       {error && (
@@ -176,7 +208,8 @@ export default function LibraryPage() {
         </div>
       )}
 
-      <Card pad={false} className="mt-8 overflow-hidden">
+      <Card pad={false} className="mt-8 overflow-hidden scroll-mt-6" >
+        <span id="papers" />
         <div className="flex flex-wrap items-end justify-between gap-4 px-5 pt-4">
           <Tabs<Filter>
             className="border-none"
@@ -267,8 +300,8 @@ export default function LibraryPage() {
                       </div>
                     </td>
                     <td className={cx(table.td, "hidden tabular-nums md:table-cell")}>{p.year ?? "—"}</td>
-                    <td className={cx(table.td, "hidden xl:table-cell")}>
-                      {p.status === "ready" && p.counts ? <Coverage c={p.counts} /> : <span className="text-ink-300">—</span>}
+                    <td className={cx(table.td, "hidden xl:table-cell")} onClick={(e) => e.stopPropagation()}>
+                      {p.status === "ready" && p.counts ? <Coverage c={p.counts} pid={p.id} /> : <span className="text-ink-300">—</span>}
                     </td>
                     <td className={cx(table.td, "hidden md:table-cell")}>
                       <span className="text-[13px] text-ink-600">{p.arxiv_id ? `arXiv ${p.arxiv_id}` : p.doi ? "DOI" : p.source?.startsWith("upload:") ? "Upload" : "URL"}</span>
@@ -322,24 +355,31 @@ export default function LibraryPage() {
   );
 }
 
-function Coverage({ c }: { c: NonNullable<PaperSummary["counts"]> }) {
+function Coverage({ c, pid }: { c: NonNullable<PaperSummary["counts"]>; pid: string }) {
   const pct = c.claims ? Math.round((100 * c.verified_claims) / c.claims) : 0;
+  const cls = "flex items-center gap-1.5 rounded-md px-1.5 py-1 hover:bg-white hover:text-brand-700 hover:shadow-xs";
   return (
-    <div className="flex items-center gap-4 text-[13px] tabular-nums text-ink-600">
-      <span className="flex items-center gap-1.5" title={`${c.verified_claims}/${c.claims} claims quote-verified`}>
-        <span className="relative h-1.5 w-10 overflow-hidden rounded-full bg-ink-100">
-          <span className="absolute inset-y-0 left-0 rounded-full bg-emerald-500" style={{ width: `${pct}%` }} />
-        </span>
-        {c.verified_claims}/{c.claims}
-      </span>
-      <span className="flex items-center gap-1" title="Equations">
-        <Sigma className="h-3.5 w-3.5 text-ink-400" />
-        {c.equations}
-      </span>
-      <span className="flex items-center gap-1" title="Results">
-        <Table2 className="h-3.5 w-3.5 text-ink-400" />
-        {c.results}
-      </span>
+    <div className="flex items-center gap-1 text-[13px] tabular-nums text-ink-600">
+      <Tooltip content={`${c.verified_claims} of ${c.claims} claims quote-verified`}>
+        <Link href={`/app/papers/${pid}?tab=claims`} className={cls}>
+          <span className="relative h-1.5 w-10 overflow-hidden rounded-full bg-ink-100">
+            <span className="absolute inset-y-0 left-0 rounded-full bg-emerald-500" style={{ width: `${pct}%` }} />
+          </span>
+          {c.verified_claims}/{c.claims}
+        </Link>
+      </Tooltip>
+      <Tooltip content={`${c.equations} equations extracted`}>
+        <Link href={`/app/papers/${pid}?tab=equations`} className={cls}>
+          <Sigma className="h-3.5 w-3.5 text-ink-400" />
+          {c.equations}
+        </Link>
+      </Tooltip>
+      <Tooltip content={`${c.results} reported results`}>
+        <Link href={`/app/papers/${pid}?tab=results`} className={cls}>
+          <Table2 className="h-3.5 w-3.5 text-ink-400" />
+          {c.results}
+        </Link>
+      </Tooltip>
     </div>
   );
 }

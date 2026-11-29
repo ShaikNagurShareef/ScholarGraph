@@ -17,7 +17,15 @@ export const ANN_META: Record<AnnotationKind, { label: string; color: string; bg
 };
 const KINDS = Object.keys(ANN_META) as AnnotationKind[];
 
-export default function PdfReader({ wsId, paperId }: { wsId: string; paperId: string }) {
+export default function PdfReader({
+  wsId,
+  paperId,
+  focus,
+}: {
+  wsId: string;
+  paperId: string;
+  focus?: { ref?: string; page?: number; n: number } | null;
+}) {
   const [ann, setAnn] = useState<AnnotationsResponse | null>(null);
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -83,6 +91,21 @@ export default function PdfReader({ wsId, paperId }: { wsId: string; paperId: st
 
   const baseW = ann?.pages[0]?.[0] ?? 612;
   const scale = Math.max(0.5, Math.min(2.2, ((width - 48) / baseW) * zoom));
+
+  useEffect(() => {
+    if (!focus || !doc || !ann) return;
+    const t = setTimeout(() => {
+      const a = focus.ref ? ann.items.find((x) => x.ref_id === focus.ref) : undefined;
+      if (a) {
+        setOn((s) => (s.has(a.kind) ? s : new Set([...s, a.kind])));
+        jump(a);
+      } else if (focus.page) {
+        document.getElementById(`pdf-page-${focus.page}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    }, 350);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focus?.n, doc, ann]);
 
   function jump(a: PdfAnnotation) {
     setActive(a.id);
@@ -287,7 +310,7 @@ function PdfPage({
   }, [visible, doc, index, scale]);
 
   return (
-    <div ref={ref} className="relative bg-white shadow-card" style={{ width: w * scale, height: h * scale }}>
+    <div ref={ref} id={`pdf-page-${index + 1}`} className="relative scroll-mt-4 bg-white shadow-card" style={{ width: w * scale, height: h * scale }}>
       <canvas ref={canvasRef} style={{ width: w * scale, height: h * scale }} className="block" />
       {items.map((a) =>
         a.rects.map((r, j) => (
@@ -297,7 +320,7 @@ function PdfPage({
             onMouseEnter={(e) => onHover({ a, x: e.clientX, y: e.clientY })}
             onMouseMove={(e) => onHover({ a, x: e.clientX, y: e.clientY })}
             onMouseLeave={() => onHover(null)}
-            className={cx("absolute cursor-help rounded-[3px] mix-blend-multiply transition-shadow", active === a.id && "ring-2 ring-offset-1")}
+            className={cx("absolute cursor-help rounded-[3px] mix-blend-multiply transition-shadow", active === a.id && "animate-pulse ring-2 ring-offset-1")}
             style={{
               left: r[0] * scale - 2,
               top: r[1] * scale - 1,

@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { FormEvent, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import type { Core, ElementDefinition, NodeSingular } from "cytoscape";
 import { ArrowUpRight, Download, Maximize2, Minus, Network, Plus, Route, Search, X } from "lucide-react";
 import { api, errMsg, GraphNodeData, GraphResponse } from "@/lib/api";
@@ -30,7 +31,17 @@ const nodeColor = (d: { type?: string; kind?: string }) =>
   d.type === "concept" && d.kind ? KIND_COLOR[d.kind] ?? COLOR.concept : COLOR[d.type ?? ""] ?? "#98A2B3";
 
 export default function GraphPage() {
+  return (
+    <Suspense>
+      <GraphView />
+    </Suspense>
+  );
+}
+
+function GraphView() {
   const { wsId } = useWorkspace();
+  const params = useSearchParams();
+  const focusLabel = params.get("focus");
   const containerRef = useRef<HTMLDivElement>(null);
   const cyRef = useRef<Core | null>(null);
   const [types, setTypes] = useState<string[]>(["paper", "concept", "equation", "repo"]);
@@ -158,6 +169,18 @@ export default function GraphPage() {
           cy.zoom(1.3);
           cy.center();
         }
+        if (focusLabel) {
+          const fl = focusLabel.toLowerCase();
+          const nodes = cy.nodes();
+          let m = nodes.filter((n) => String(n.data("label") ?? "").toLowerCase() === fl);
+          if (m.empty()) m = nodes.filter((n) => String(n.data("label") ?? "").toLowerCase().includes(fl));
+          const node = m.first();
+          if (node.nonempty()) {
+            node.select();
+            cy.animate({ center: { eles: node }, zoom: 1.4 }, { duration: 400 });
+            setSelected(node.data() as GraphNodeData);
+          }
+        }
       };
       requestAnimationFrame(runLayout);
       ro = new ResizeObserver(() => cy?.resize());
@@ -185,7 +208,7 @@ export default function GraphPage() {
       setSelected(null);
       setPath(null);
     };
-  }, [data]);
+  }, [data, focusLabel]);
 
   function focus(e: FormEvent) {
     e.preventDefault();

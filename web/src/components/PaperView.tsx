@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ArrowUpRight,
@@ -16,6 +16,7 @@ import {
   FlaskConical,
   GitFork,
   Lightbulb,
+  MapPin,
   MessageSquareText,
   MoreHorizontal,
   Play,
@@ -55,16 +56,17 @@ import {
   Tabs,
   toast,
   Tone,
+  Tooltip,
 } from "@/components/ui";
 
 type Tab = "reader" | "overview" | "claims" | "equations" | "results" | "concepts" | "code";
 
-const ANALYZERS: { kind: AnalysisKind; title: string; icon: typeof Sigma; tone: Tone }[] = [
-  { kind: "math", title: "Math audit", icon: Sigma, tone: "amber" },
-  { kind: "novelty", title: "Novelty assessment", icon: Sparkles, tone: "violet" },
-  { kind: "review", title: "Peer review", icon: Scale, tone: "blue" },
-  { kind: "repos", title: "Code & repositories", icon: Code2, tone: "teal" },
-  { kind: "buildon", title: "Build-on plan", icon: FlaskConical, tone: "pink" },
+const ANALYZERS: { kind: AnalysisKind; title: string; icon: typeof Sigma; tone: Tone; hint: string }[] = [
+  { kind: "math", title: "Math audit", icon: Sigma, tone: "amber", hint: "Checks symbols, assumptions and every derivation step" },
+  { kind: "novelty", title: "Novelty assessment", icon: Sparkles, tone: "violet", hint: "Judges each contribution against retrieved prior art" },
+  { kind: "review", title: "Peer review", icon: Scale, tone: "blue", hint: "Venue-form review from four expert personas plus a meta-review" },
+  { kind: "repos", title: "Code & repositories", icon: Code2, tone: "teal", hint: "Finds the official code and maps equations to files" },
+  { kind: "buildon", title: "Build-on plan", icon: FlaskConical, tone: "pink", hint: "Concrete follow-up experiments: hypothesis, files, baselines, risk" },
 ];
 
 const TONE_ICON: Record<string, string> = {
@@ -105,9 +107,23 @@ export default function PaperView({
   admin?: boolean;
 }) {
   const router = useRouter();
+  const params = useSearchParams();
   const [paper, setPaper] = useState<PaperDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [tab, setTab] = useState<Tab>("reader");
+  const [tab, setTab] = useState<Tab>((params.get("tab") as Tab) || "reader");
+  const [focus, setFocus] = useState<{ ref?: string; page?: number; n: number } | null>(() => {
+    const ref = params.get("ref") ?? undefined;
+    const page = params.get("page") ? Number(params.get("page")) : undefined;
+    return ref || page ? { ref, page, n: 1 } : null;
+  });
+  const locate = useCallback((ref?: string, page?: number) => {
+    setFocus((f) => ({ ref, page, n: (f?.n ?? 0) + 1 }));
+    setTab("reader");
+  }, []);
+  useEffect(() => {
+    const t = params.get("tab") as Tab | null;
+    if (t) setTab(t);
+  }, [params]);
   const [reviewOpen, setReviewOpen] = useState(false);
   const [running, setRunning] = useState<string | null>(null);
 
@@ -278,10 +294,10 @@ export default function PaperView({
       {ready && (
         <>
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-            <Metric icon={BadgeCheck} tone="green" label="Verified claims" value={`${verified}/${paper.claims.length}`} pct={paper.claims.length ? verified / paper.claims.length : 0} />
-            <Metric icon={Sigma} tone="amber" label="Equations" value={paper.equations.length} />
-            <Metric icon={Table2} tone="teal" label="Reported results" value={paper.results.length} />
-            <Metric icon={Lightbulb} tone="violet" label="Concepts" value={paper.concepts.length} />
+            <Metric icon={BadgeCheck} tone="green" label="Verified claims" value={`${verified}/${paper.claims.length}`} pct={paper.claims.length ? verified / paper.claims.length : 0} onClick={() => setTab("claims")} hint="Claims whose supporting quote was found verbatim in this paper" />
+            <Metric icon={Sigma} tone="amber" label="Equations" value={paper.equations.length} onClick={() => setTab("equations")} hint="Display equations with role, symbols and dependency graph" />
+            <Metric icon={Table2} tone="teal" label="Reported results" value={paper.results.length} onClick={() => setTab("results")} hint="Method × dataset × metric numbers reported in the paper" />
+            <Metric icon={Lightbulb} tone="violet" label="Concepts" value={paper.concepts.length} onClick={() => setTab("concepts")} hint="Tasks, methods, datasets and metrics this paper introduces or uses" />
           </div>
 
           <section className="mt-8">
@@ -299,7 +315,9 @@ export default function PaperView({
                       {an && <StatusPill status={an.status} />}
                     </div>
                     <div>
-                      <div className="text-sm font-semibold text-ink-900">{a.title}</div>
+                      <Tooltip content={a.hint}>
+                        <div className="cursor-help text-sm font-semibold text-ink-900">{a.title}</div>
+                      </Tooltip>
                       <div className="mt-0.5 text-xs text-ink-500">{an ? relTime(an.created_at) : "Not run"}</div>
                     </div>
                     <div className="flex gap-2">
@@ -341,11 +359,11 @@ export default function PaperView({
             ]}
           />
           <div className="animate-in pt-6" key={tab}>
-            {tab === "reader" && <PdfReader wsId={wsId} paperId={paperId} />}
-            {tab === "overview" && <Overview paper={paper} />}
-            {tab === "claims" && <Claims paper={paper} />}
-            {tab === "equations" && <Equations paper={paper} />}
-            {tab === "results" && <Results paper={paper} />}
+            {tab === "reader" && <PdfReader wsId={wsId} paperId={paperId} focus={focus} />}
+            {tab === "overview" && <Overview paper={paper} locate={locate} />}
+            {tab === "claims" && <Claims paper={paper} locate={locate} />}
+            {tab === "equations" && <Equations paper={paper} locate={locate} />}
+            {tab === "results" && <Results paper={paper} locate={locate} />}
             {tab === "concepts" && <Concepts paper={paper} />}
             {tab === "code" && <CodeTab paper={paper} onFind={() => run("repos")} finding={running === "repos" || latest.repos?.status === "running" || latest.repos?.status === "queued"} />}
           </div>
@@ -364,7 +382,9 @@ export default function PaperView({
   );
 }
 
-function Metric({ icon: I, tone, label, value, pct }: { icon: typeof Sigma; tone: string; label: string; value: React.ReactNode; pct?: number }) {
+type Locate = (ref?: string, page?: number) => void;
+
+function Metric({ icon: I, tone, label, value, pct, onClick, hint }: { icon: typeof Sigma; tone: string; label: string; value: React.ReactNode; pct?: number; onClick?: () => void; hint?: string }) {
   const toneCls: Record<string, string> = {
     green: "bg-emerald-50 text-emerald-700",
     amber: "bg-amber-50 text-amber-700",
@@ -372,7 +392,8 @@ function Metric({ icon: I, tone, label, value, pct }: { icon: typeof Sigma; tone
     violet: "bg-violet-50 text-violet-700",
   };
   return (
-    <Card className="!p-4">
+    <Tooltip content={hint} className="block w-full">
+    <button type="button" onClick={onClick} className="block w-full rounded-xl border border-ink-200 bg-white p-4 text-left shadow-card transition-all hover:-translate-y-px hover:border-brand-200 hover:shadow-pop">
       <div className="flex items-center gap-3">
         <span className={cx("flex h-9 w-9 items-center justify-center rounded-lg", toneCls[tone])}>
           <I className="h-[18px] w-[18px]" />
@@ -387,12 +408,13 @@ function Metric({ icon: I, tone, label, value, pct }: { icon: typeof Sigma; tone
           <div className="h-full rounded-full bg-emerald-500" style={{ width: `${Math.round(pct * 100)}%` }} />
         </div>
       )}
-    </Card>
+    </button>
+    </Tooltip>
   );
 }
 
 /* ------------------------------------------------------------------ tabs */
-function Overview({ paper }: { paper: PaperDetail }) {
+function Overview({ paper, locate }: { paper: PaperDetail; locate: Locate }) {
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
       <div className="space-y-6">
@@ -424,9 +446,12 @@ function Overview({ paper }: { paper: PaperDetail }) {
             .filter((c) => c.kind === "contribution")
             .slice(0, 6)
             .map((c) => (
-              <li key={c.id} className="flex gap-3 px-5 py-3.5 text-sm leading-6 text-ink-700">
-                {c.verified ? <BadgeCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" /> : <CircleAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />}
-                {c.text}
+              <li key={c.id}>
+                <button onClick={() => locate(c.id, c.page ?? undefined)} className="flex w-full gap-3 px-5 py-3.5 text-left text-sm leading-6 text-ink-700 transition-colors hover:bg-ink-50">
+                  {c.verified ? <BadgeCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" /> : <CircleAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />}
+                  <span className="flex-1">{c.text}</span>
+                  {c.page != null && <span className="shrink-0 text-xs text-ink-400">p. {c.page}</span>}
+                </button>
               </li>
             ))}
           {!paper.claims.some((c) => c.kind === "contribution") && <li className="px-5 py-6 text-sm text-ink-500">None extracted</li>}
@@ -436,7 +461,7 @@ function Overview({ paper }: { paper: PaperDetail }) {
   );
 }
 
-function Claims({ paper }: { paper: PaperDetail }) {
+function Claims({ paper, locate }: { paper: PaperDetail; locate: Locate }) {
   const kinds = Array.from(new Set(paper.claims.map((c) => c.kind)));
   const [k, setK] = useState<string>("all");
   const list = paper.claims.filter((c) => k === "all" || c.kind === k);
@@ -458,9 +483,12 @@ function Claims({ paper }: { paper: PaperDetail }) {
                   <CircleAlert className="h-3.5 w-3.5" /> Unverified
                 </Badge>
               )}
-              <span className="ml-auto text-xs text-ink-500">
-                {[c.section && `§ ${c.section}`, c.page != null && `p. ${c.page}`].filter(Boolean).join("  ·  ")}
-              </span>
+              <Tooltip content="Show this passage highlighted in the PDF" className="ml-auto">
+                <button onClick={() => locate(c.id, c.page ?? undefined)} className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium text-brand-700 hover:bg-brand-50">
+                  <MapPin className="h-3.5 w-3.5" />
+                  {[c.section && `§ ${c.section.slice(0, 40)}`, c.page != null && `p. ${c.page}`].filter(Boolean).join("  ·  ") || "Locate"}
+                </button>
+              </Tooltip>
             </div>
             <p className="mt-3 text-[15px] font-medium leading-7 text-ink-900">{c.text}</p>
             {c.quote && (
@@ -538,7 +566,7 @@ function roleColor(r: string | null) {
   return { definition: "#3A5EF0", objective: "#DD2590", update_rule: "#0E9384", bound: "#7A5AF8", assumption: "#F79009", derived: "#667085" }[r ?? ""] ?? "#98A2B3";
 }
 
-function Equations({ paper }: { paper: PaperDetail }) {
+function Equations({ paper, locate }: { paper: PaperDetail; locate: Locate }) {
   if (!paper.equations.length) return <EmptyState icon={Sigma} title="No equations extracted" compact />;
   return (
     <>
@@ -553,7 +581,11 @@ function Equations({ paper }: { paper: PaperDetail }) {
                 {cap((e.role ?? "").replace("_", " "))}
               </Badge>
               {e.depends_on?.length > 0 && <span className="text-xs text-ink-500">uses {e.depends_on.map((d) => `Eq. ${d}`).join(", ")}</span>}
-              {e.page != null && <span className="ml-auto text-xs text-ink-500">p. {e.page}</span>}
+              <Tooltip content="Show this equation highlighted in the PDF" className="ml-auto">
+                <button onClick={() => locate(e.id, e.page ?? undefined)} className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium text-brand-700 hover:bg-brand-50">
+                  <MapPin className="h-3.5 w-3.5" /> {e.page != null ? `p. ${e.page}` : "Locate"}
+                </button>
+              </Tooltip>
             </div>
             <div className="overflow-x-auto px-5 py-5 text-[17px]">
               <Tex latex={e.latex} display />
@@ -580,7 +612,7 @@ function Equations({ paper }: { paper: PaperDetail }) {
   );
 }
 
-function Results({ paper }: { paper: PaperDetail }) {
+function Results({ paper, locate }: { paper: PaperDetail; locate: Locate }) {
   if (!paper.results.length) return <EmptyState icon={Table2} title="No results extracted" compact />;
   const sorted = [...paper.results].sort((a, b) => a.dataset.localeCompare(b.dataset) || Number(b.is_proposed) - Number(a.is_proposed));
   return (
@@ -598,7 +630,7 @@ function Results({ paper }: { paper: PaperDetail }) {
           </thead>
           <tbody>
             {sorted.map((r) => (
-              <tr key={r.id} className={cx(table.tr, r.is_proposed && "bg-brand-50/40")}>
+              <tr key={r.id} onClick={() => locate(r.id)} title="Show in PDF" className={cx(table.tr, "cursor-pointer", r.is_proposed && "bg-brand-50/40")}>
                 <td className={table.td}>
                   <span className="flex items-center gap-2 font-medium text-ink-900">
                     {r.method}

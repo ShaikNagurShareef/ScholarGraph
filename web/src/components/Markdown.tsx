@@ -84,10 +84,10 @@ function CitationPill({ marker, citation }: { marker: string; citation?: Citatio
                 &ldquo;{citation.quote}&rdquo;
               </span>
               <Link
-                href={`/app/papers/${citation.paper_id}`}
+                href={`/app/papers/${citation.paper_id}?tab=reader${citation.page != null ? `&page=${citation.page}` : ""}`}
                 className="mt-3 inline-block text-[13px] font-medium text-brand-600 hover:text-brand-700"
               >
-                Open paper &rarr;
+                Open in PDF &rarr;
               </Link>
             </>
           ) : (

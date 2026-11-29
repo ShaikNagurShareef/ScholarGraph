@@ -16,6 +16,10 @@ import {
   MessageSquareText,
   Network,
   Plus,
+  Quote,
+  Sigma,
+  Table2,
+  Lightbulb,
   ScrollText,
   Settings,
   ShieldCheck,
@@ -24,7 +28,7 @@ import {
 import { api, errMsg, getToken, getWorkspaceId, Me, setWorkspaceId, signOut } from "@/lib/api";
 import { WorkspaceContext } from "@/components/WorkspaceContext";
 import { Wordmark } from "@/components/Logo";
-import { Alert, Avatar, Button, cx, Field, Input, Menu, Modal, Spinner, Toaster, toast } from "@/components/ui";
+import { Alert, Avatar, Button, cx, Field, Input, Menu, Modal, Spinner, Toaster, toast, Tooltip } from "@/components/ui";
 
 const NAV = [
   {
@@ -34,6 +38,15 @@ const NAV = [
       { href: "/app/graph", label: "Knowledge graph", icon: Network },
       { href: "/app/ask", label: "Ask", icon: MessageSquareText },
       { href: "/app/analyses", label: "Analyses", icon: FlaskConical },
+    ],
+  },
+  {
+    group: "Corpus",
+    items: [
+      { href: "/app/claims", label: "Claims", icon: Quote },
+      { href: "/app/equations", label: "Equations", icon: Sigma },
+      { href: "/app/results", label: "Results", icon: Table2 },
+      { href: "/app/concepts", label: "Concepts", icon: Lightbulb },
     ],
   },
   {
@@ -122,6 +135,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
   const groups = me.user.is_admin ? [...NAV, ADMIN_NAV] : NAV;
   const isActive = (href: string) => {
     if (href === "/app") return pathname === "/app" || pathname.startsWith("/app/papers");
+    if (href === "/app/analyses") return pathname.startsWith("/app/analyses");
     if (href === "/app/admin") return pathname === "/app/admin";
     return pathname.startsWith(href);
   };
@@ -139,6 +153,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
       <div className="px-3">
         <Menu
           align="left"
+          className="block w-full"
           trigger={() => (
             <button className="flex w-full items-center gap-2.5 rounded-lg border border-ink-200 bg-white px-2.5 py-2 text-left shadow-xs transition-colors hover:bg-ink-50">
               <span className="flex h-7 w-7 items-center justify-center rounded-md bg-brand-50 text-xs font-semibold text-brand-700">
@@ -189,9 +204,12 @@ export default function AppLayout({ children }: { children: ReactNode }) {
         ))}
       </nav>
 
-      <div className="border-t border-ink-200 p-3">
+      <div className="flex items-center gap-1 border-t border-ink-200 p-3">
+        <div className="min-w-0 flex-1">
         <Menu
           align="left"
+          direction="up"
+          className="block w-full"
           trigger={() => (
             <button className="flex w-full items-center gap-3 rounded-lg p-2 text-left transition-colors hover:bg-ink-100">
               <Avatar name={me.user.name || me.user.email} />
@@ -214,6 +232,16 @@ export default function AppLayout({ children }: { children: ReactNode }) {
             { label: "Sign out", icon: LogOut, onClick: signOut },
           ]}
         />
+        </div>
+        <Tooltip content="Sign out">
+          <button
+            onClick={signOut}
+            aria-label="Sign out"
+            className="flex h-9 w-9 items-center justify-center rounded-lg text-ink-500 transition-colors hover:bg-red-50 hover:text-red-600"
+          >
+            <LogOut className="h-[18px] w-[18px]" />
+          </button>
+        </Tooltip>
       </div>
     </div>
   );
@@ -237,6 +265,9 @@ export default function AppLayout({ children }: { children: ReactNode }) {
               <MenuIcon className="h-5 w-5" />
             </button>
             <Wordmark />
+            <button onClick={signOut} className="ml-auto rounded-lg p-1.5 text-ink-600 hover:bg-ink-100" aria-label="Sign out">
+              <LogOut className="h-5 w-5" />
+            </button>
           </div>
           <main className={cx("min-w-0 flex-1 bg-white", !fullBleed && "px-5 py-8 sm:px-8 lg:px-12 lg:py-10")}>
             {wsId ? (

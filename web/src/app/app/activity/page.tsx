@@ -32,9 +32,9 @@ export default function ActivityPage() {
     <>
       <PageHeader title="Agent activity" />
       <div className="mb-6 grid gap-4 sm:grid-cols-3">
-        <Kpi label="Agent sessions" value={sessions ? fmtNum(sessions.length) : "—"} icon={Bot} tone="blue" />
-        <Kpi label="Tool calls" value={sessions ? fmtNum(tools) : "—"} icon={Wrench} tone="teal" />
-        <Kpi label="Tokens" value={sessions ? fmtNum(tokens) : "—"} icon={Coins} tone="amber" />
+        <Kpi label="Agent sessions" value={sessions ? fmtNum(sessions.length) : "—"} icon={Bot} tone="blue" hint="Each research query or analyzer run — click a row below for its full trace" />
+        <Kpi label="Tool calls" value={sessions ? fmtNum(tools) : "—"} icon={Wrench} tone="teal" hint="Searches, graph queries and lookups the agents made" />
+        <Kpi label="Tokens" value={sessions ? fmtNum(tokens) : "—"} icon={Coins} tone="amber" hint="Model input + output tokens across these sessions" />
       </div>
       <Tabs
         className="mb-6"

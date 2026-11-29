@@ -230,7 +230,7 @@ function BriefView({ b, papers }: { b: Brief; papers: PaperSummary[] }) {
                       {c.marker}
                     </span>
                     <div className="min-w-0">
-                      <Link href={`/app/papers/${c.paper_id}`} className="line-clamp-1 text-[13px] font-semibold text-ink-900 hover:text-brand-700">
+                      <Link href={`/app/papers/${c.paper_id}?tab=reader${c.page != null ? `&page=${c.page}` : ""}`} title="Open the cited page in the PDF" className="line-clamp-1 text-[13px] font-semibold text-ink-900 hover:text-brand-700">
                         {c.paper_title}
                       </Link>
                       <div className="text-xs text-ink-500">

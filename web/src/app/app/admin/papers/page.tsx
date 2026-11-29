@@ -1,7 +1,7 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import { FileText, Search } from "lucide-react";
 import { AdminPaper, api, errMsg } from "@/lib/api";
 import { AdminGuard } from "../AdminGuard";
@@ -12,7 +12,9 @@ type F = "all" | "ready" | "processing" | "failed";
 export default function AdminPapersPage() {
   return (
     <AdminGuard>
-      <Papers />
+      <Suspense>
+        <Papers />
+      </Suspense>
     </AdminGuard>
   );
 }
@@ -21,7 +23,9 @@ function Papers() {
   const router = useRouter();
   const [rows, setRows] = useState<AdminPaper[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [f, setF] = useState<F>("all");
+  const params = useSearchParams();
+  const st = params.get("status");
+  const [f, setF] = useState<F>(st === "ready" || st === "failed" ? st : st === "processing" ? "processing" : "all");
   const [q, setQ] = useState("");
   useEffect(() => {
     api.admin.papers().then(setRows).catch((e) => setError(errMsg(e)));

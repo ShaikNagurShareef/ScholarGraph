@@ -24,6 +24,7 @@ from .auth import (
     current_principal,
     get_db,
     hash_password,
+    is_platform_admin,
     make_token,
     new_api_key,
     require,
@@ -44,11 +45,11 @@ from .db import (
     PaperConcept,
     Repository,
     Result,
-    SessionEvent,
     User,
     Workspace,
     init_db,
 )
+from .governance import router as governance_router
 from .harness import tools as _tools  # noqa: F401  (registers tools)
 from .harness.core import REGISTRY, cite_check, finalize_citations, new_context, run_agent
 from .jobs import drain, enqueue_analysis, enqueue_ingest, start_workers
@@ -78,6 +79,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="ScholarGraph API", version="0.1.0", lifespan=lifespan,
               description="Deep research harness: papers → cited typed graph → specialist agents.")
+app.include_router(governance_router)
 _origins = [o.strip() for o in get_settings().cors_origins.split(",") if o.strip()]
 app.add_middleware(CORSMiddleware, allow_origins=_origins or ["*"], allow_credentials=False,
                    allow_methods=["*"], allow_headers=["*"])
@@ -170,6 +172,11 @@ def login(body: LoginIn, request: Request, db: Session = Depends(get_db)):
     u = db.scalar(select(User).where(User.email == body.email.lower()))
     if not u or not verify_password(body.password, u.password_hash):
         raise HTTPException(401, "invalid email or password")
+    from .db import now as _now
+
+    u.last_login_at = _now()
+    audit(db, Principal(u), "auth.login")
+    db.commit()
     return {"access_token": make_token(u.id), "token_type": "bearer"}
 
 
@@ -186,7 +193,8 @@ def _user_workspaces(db: Session, p: Principal):
 def me(p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
     orgs = db.execute(select(Org, Membership.role).join(Membership, Membership.org_id == Org.id)
                       .where(Membership.user_id == p.user.id)).all()
-    return {"user": {"id": p.user.id, "email": p.user.email, "name": p.user.name},
+    return {"user": {"id": p.user.id, "email": p.user.email, "name": p.user.name,
+                     "is_admin": is_platform_admin(p.user)},
             "orgs": [{"id": o.id, "name": o.name, "role": r} for o, r in orgs],
             "workspaces": [{"id": w.id, "name": w.name, "org_id": w.org_id, "role": r}
                            for w, r in _user_workspaces(db, p)]}
@@ -294,17 +302,50 @@ def revoke_key(key_id: str, ctx=Depends(require("editor")), db: Session = Depend
 
 
 # ---------------------------------------------------------------- papers
-def _paper_summary(p: Paper) -> dict:
+def _paper_summary(p: Paper, progress: str | None = None) -> dict:
     return {"id": p.id, "title": p.title or p.source, "authors": p.authors or [], "year": p.year, "venue": p.venue,
-            "arxiv_id": p.arxiv_id, "doi": p.doi, "status": p.status, "tldr": p.tldr, "error": p.error,
-            "created_at": p.created_at}
+            "arxiv_id": p.arxiv_id, "doi": p.doi, "source": p.source, "status": p.status, "tldr": p.tldr,
+            "error": p.error, "progress": progress, "created_at": p.created_at}
+
+
+def _progress_map(db: Session, workspace_id: str) -> dict[str, str]:
+    rows = db.execute(select(Job.paper_id, Job.progress).where(
+        Job.workspace_id == workspace_id, Job.kind == "ingest", Job.status == "running")).all()
+    return {pid: prog for pid, prog in rows if pid}
 
 
 @app.get("/workspaces/{workspace_id}/papers")
 def list_papers(ctx=Depends(require("viewer")), db: Session = Depends(get_db)):
     ws, _ = ctx
     ps = db.scalars(select(Paper).where(Paper.workspace_id == ws.id).order_by(Paper.created_at.desc())).all()
-    return [_paper_summary(p) for p in ps]
+    prog = _progress_map(db, ws.id)
+
+    def count_by(model, *where):
+        return dict(db.execute(select(model.paper_id, func.count()).where(model.workspace_id == ws.id, *where)
+                               .group_by(model.paper_id)).all())
+
+    claims, verified = count_by(Claim), count_by(Claim, Claim.verified.is_(True))
+    eqs, res, ans = count_by(Equation), count_by(Result), count_by(Analysis)
+    out = []
+    for p in ps:
+        d = _paper_summary(p, prog.get(p.id))
+        d["counts"] = {"claims": claims.get(p.id, 0), "verified_claims": verified.get(p.id, 0),
+                       "equations": eqs.get(p.id, 0), "results": res.get(p.id, 0), "analyses": ans.get(p.id, 0)}
+        out.append(d)
+    return out
+
+
+@app.get("/workspaces/{workspace_id}/stats")
+def workspace_stats(ctx=Depends(require("viewer")), db: Session = Depends(get_db)):
+    ws, _ = ctx
+
+    def n(model, *where):
+        return db.scalar(select(func.count()).select_from(model).where(model.workspace_id == ws.id, *where)) or 0
+
+    return {"papers": n(Paper), "ready": n(Paper, Paper.status == "ready"), "failed": n(Paper, Paper.status == "failed"),
+            "processing": n(Paper, Paper.status.in_(["queued", "processing"])), "concepts": n(Concept),
+            "claims": n(Claim), "verified_claims": n(Claim, Claim.verified.is_(True)), "equations": n(Equation),
+            "results": n(Result), "repositories": n(Repository), "analyses": n(Analysis)}
 
 
 class SourceIn(BaseModel):
@@ -382,17 +423,93 @@ def delete_paper(paper_id: str, ctx=Depends(require("editor")), db: Session = De
     return {"ok": True}
 
 
+def _requeue_paper(db: Session, p: Paper) -> Job:
+    db.execute(delete(Job).where(Job.paper_id == p.id, Job.kind == "ingest", Job.status.in_(["queued", "failed"])))
+    p.status, p.error = "queued", None
+    j = Job(workspace_id=p.workspace_id, kind="ingest", payload={"paper_id": p.id}, paper_id=p.id)
+    db.add(j)
+    return j
+
+
+@app.post("/workspaces/{workspace_id}/papers/retry-failed")
+def retry_failed_papers(ctx=Depends(require("editor")), db: Session = Depends(get_db)):
+    ws, pr = ctx
+    failed = db.scalars(select(Paper).where(Paper.workspace_id == ws.id, Paper.status == "failed")).all()
+    for p in failed:
+        _requeue_paper(db, p)
+    audit(db, pr, "paper.retry_failed", ws, str(len(failed)))
+    db.commit()
+    return {"retried": len(failed)}
+
+
+@app.post("/workspaces/{workspace_id}/papers/{paper_id}/retry")
 @app.post("/workspaces/{workspace_id}/papers/{paper_id}/reingest")
-def reingest(paper_id: str, ctx=Depends(require("editor")), db: Session = Depends(get_db)):
-    ws, _ = ctx
+def retry_paper(paper_id: str, ctx=Depends(require("editor")), db: Session = Depends(get_db)):
+    ws, pr = ctx
     p = db.get(Paper, paper_id)
     if not p or p.workspace_id != ws.id:
         raise HTTPException(404, "paper not found")
-    p.status = "queued"
-    j = Job(workspace_id=ws.id, kind="ingest", payload={"paper_id": p.id}, paper_id=p.id)
-    db.add(j)
+    if p.status in ("queued", "processing"):
+        raise HTTPException(409, "paper is already being processed")
+    j = _requeue_paper(db, p)
+    audit(db, pr, "paper.retry", ws, paper_id)
     db.commit()
     return {"paper_id": p.id, "job_id": j.id}
+
+
+def _paper_or_404(db: Session, ws: Workspace, paper_id: str) -> Paper:
+    p = db.get(Paper, paper_id)
+    if not p or p.workspace_id != ws.id:
+        raise HTTPException(404, "paper not found")
+    return p
+
+
+def _safe_name(s: str) -> str:
+    return "".join(ch if ch.isalnum() or ch in " -_" else "_" for ch in (s or "paper"))[:80].strip() or "paper"
+
+
+@app.get("/workspaces/{workspace_id}/papers/{paper_id}/pdf")
+def paper_pdf(paper_id: str, annotated: bool = False, ctx=Depends(require("viewer")), db: Session = Depends(get_db)):
+    from .annotate import annotated_pdf
+    from .db import Annotation
+
+    ws, p_ = ctx
+    p = _paper_or_404(db, ws, paper_id)
+    pdf = db.scalar(select(Paper.pdf).where(Paper.id == p.id))
+    if not pdf:
+        raise HTTPException(404, "no PDF stored for this paper")
+    name = _safe_name(p.title)
+    if annotated:
+        anns = db.scalars(select(Annotation).where(Annotation.paper_id == p.id)).all()
+        pdf = annotated_pdf(pdf, anns, p.title)
+        name += " (annotated)"
+        audit(db, p_, "paper.download_annotated", ws, p.id)
+        db.commit()
+    return Response(pdf, media_type="application/pdf",
+                    headers={"Content-Disposition": f'attachment; filename="{name}.pdf"',
+                             "Cache-Control": "private, max-age=300"})
+
+
+@app.get("/workspaces/{workspace_id}/papers/{paper_id}/annotations")
+def paper_annotations(paper_id: str, refresh: bool = False, ctx=Depends(require("viewer")),
+                      db: Session = Depends(get_db)):
+    from .annotate import build_annotations, page_sizes
+    from .db import Annotation
+
+    ws, _ = ctx
+    p = _paper_or_404(db, ws, paper_id)
+    pdf = db.scalar(select(Paper.pdf).where(Paper.id == p.id))
+    if not pdf:
+        return {"has_pdf": False, "pages": [], "items": []}
+    q = select(Annotation).where(Annotation.paper_id == p.id).order_by(Annotation.page)
+    anns = db.scalars(q).all()
+    if (refresh or not anns) and p.status == "ready":
+        build_annotations(db, p)
+        db.commit()
+        anns = db.scalars(q).all()
+    return {"has_pdf": True, "pages": page_sizes(pdf),
+            "items": [{"id": a.id, "kind": a.kind, "ref_id": a.ref_id, "page": a.page, "rects": a.rects,
+                       "label": a.label, "text": a.text, "explanation": a.explanation} for a in anns]}
 
 
 @app.get("/workspaces/{workspace_id}/jobs")
@@ -466,9 +583,11 @@ def _sse(event: str, data: dict) -> str:
 
 
 @app.post("/workspaces/{workspace_id}/ask")
-def ask(body: AskIn, ctx=Depends(require("viewer"))):
+def ask(body: AskIn, ctx=Depends(require("viewer")), db: Session = Depends(get_db)):
     ws, p = ctx
     rate_limit("ask", p.user.id)
+    audit(db, p, "agent.ask", ws, body.question)
+    db.commit()
     q: queue.Queue = queue.Queue()
     mode = "readonly" if body.mode == "readonly" else body.mode
     tctx = new_context(ws.id, p.user.id, emit=lambda t, d: q.put((t, d)), mode=mode)
@@ -481,10 +600,14 @@ def ask(body: AskIn, ctx=Depends(require("viewer"))):
             text_, cites = finalize_citations(tctx, answer)
             q.put(("step", {"type": "status", "name": "cite_check", "summary": "verifying citations"}))
             text_, check = cite_check(tctx, text_, cites)
+            tctx.log_event("answer", {"citations": len(cites), "cite_check": check})
+            tctx.log_event("usage", vars(tctx.usage))
             q.put(("answer", {"text": text_, "citations": cites, "cite_check": check, "session_id": tctx.session_id,
                               "usage": vars(tctx.usage)}))
         except Exception as e:  # noqa: BLE001
             log.exception("ask failed")
+            tctx.log_event("error", {"message": f"{type(e).__name__}: {e}"})
+            tctx.log_event("usage", vars(tctx.usage))
             q.put(("error", {"message": f"{type(e).__name__}: {e}"}))
         finally:
             q.put(("done", {}))
@@ -523,10 +646,17 @@ def create_analysis(body: AnalysisIn, ctx=Depends(require("editor")), db: Sessio
         if not pp or pp.workspace_id != ws.id:
             raise HTTPException(404, "paper not found")
     try:
-        aid, jid = enqueue_analysis(db, ws.id, body.kind, body.paper_id, body.options)
+        opts = {k: v for k, v in (body.options or {}).items() if not str(k).startswith("_")}
+        aid, jid = enqueue_analysis(db, ws.id, body.kind, body.paper_id, {**opts, "_user_id": p.user.id})
     except ValueError as e:
         raise HTTPException(400, str(e)) from e
+    audit(db, p, f"analysis.{body.kind}", ws, body.paper_id or (body.options or {}).get("topic", ""))
+    db.commit()
     return {"analysis_id": aid, "job_id": jid}
+
+
+def _public(opts: dict | None) -> dict:
+    return {k: v for k, v in (opts or {}).items() if not str(k).startswith("_")}
 
 
 @app.get("/workspaces/{workspace_id}/analyses")
@@ -535,7 +665,7 @@ def list_analyses(ctx=Depends(require("viewer")), db: Session = Depends(get_db))
     rows = db.execute(select(Analysis, Paper.title).outerjoin(Paper, Paper.id == Analysis.paper_id)
                       .where(Analysis.workspace_id == ws.id).order_by(Analysis.created_at.desc()).limit(200)).all()
     return [{"id": a.id, "kind": a.kind, "paper_id": a.paper_id, "paper_title": t or (a.options or {}).get("topic"),
-             "status": a.status, "created_at": a.created_at} for a, t in rows]
+             "status": a.status, "error": a.error, "options": _public(a.options), "created_at": a.created_at} for a, t in rows]
 
 
 @app.get("/workspaces/{workspace_id}/analyses/{analysis_id}")
@@ -545,16 +675,32 @@ def get_analysis(analysis_id: str, ctx=Depends(require("viewer")), db: Session =
     if not a or a.workspace_id != ws.id:
         raise HTTPException(404, "analysis not found")
     return {"id": a.id, "kind": a.kind, "paper_id": a.paper_id, "status": a.status, "markdown": a.markdown,
-            "data": a.data, "options": a.options, "created_at": a.created_at, "session_id": a.session_id,
+            "data": a.data, "options": _public(a.options), "created_at": a.created_at, "session_id": a.session_id,
             "error": a.error}
+
+
+@app.post("/workspaces/{workspace_id}/analyses/{analysis_id}/retry")
+def retry_analysis(analysis_id: str, ctx=Depends(require("editor")), db: Session = Depends(get_db)):
+    ws, pr = ctx
+    a = db.get(Analysis, analysis_id)
+    if not a or a.workspace_id != ws.id:
+        raise HTTPException(404, "analysis not found")
+    if a.status in ("queued", "running"):
+        raise HTTPException(409, "analysis is already running")
+    a.status, a.error = "queued", None
+    j = Job(workspace_id=ws.id, kind="analysis", payload={"analysis_id": a.id}, paper_id=a.paper_id)
+    db.add(j)
+    audit(db, pr, "analysis.retry", ws, analysis_id)
+    db.commit()
+    return {"analysis_id": a.id, "job_id": j.id}
 
 
 @app.get("/workspaces/{workspace_id}/sessions/{session_id}")
 def get_session(session_id: str, ctx=Depends(require("viewer")), db: Session = Depends(get_db)):
+    from .governance import session_timeline
+
     ws, _ = ctx
-    ev = db.scalars(select(SessionEvent).where(SessionEvent.session_id == session_id,
-                                               SessionEvent.workspace_id == ws.id).order_by(SessionEvent.id)).all()
-    return [{"id": e.id, "type": e.type, "payload": e.payload, "ts": e.ts} for e in ev]
+    return session_timeline(db, session_id, ws.id)
 
 
 @app.get("/tools")

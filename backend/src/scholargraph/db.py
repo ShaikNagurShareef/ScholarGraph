@@ -60,6 +60,8 @@ class User(Base):
     email: Mapped[str] = mapped_column(String(320), unique=True, index=True)
     name: Mapped[str] = mapped_column(String(200), default="")
     password_hash: Mapped[str] = mapped_column(String(300))
+    is_admin: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
@@ -311,6 +313,22 @@ class Analysis(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
+class Annotation(Base):
+    """A highlight on the source PDF: where a claim / result / equation / figure / table lives, plus a crisp explanation."""
+
+    __tablename__ = "annotations"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=uid)
+    workspace_id: Mapped[str] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"), index=True)
+    paper_id: Mapped[str] = mapped_column(ForeignKey("papers.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(20))  # claim | limitation | result | equation | figure | table
+    ref_id: Mapped[str | None] = mapped_column(String(32))
+    page: Mapped[int] = mapped_column(Integer)  # 1-based
+    rects: Mapped[list] = mapped_column(JSON, default=list)  # [[x0, y0, x1, y1], ...] in PDF points, top-left origin
+    label: Mapped[str] = mapped_column(String(200), default="")
+    text: Mapped[str] = mapped_column(Text, default="")
+    explanation: Mapped[str] = mapped_column(Text, default="")
+
+
 class SessionEvent(Base):
     """Append-only event log per agent session (resume / replay / audit)."""
 
@@ -318,6 +336,7 @@ class SessionEvent(Base):
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     session_id: Mapped[str] = mapped_column(String(32), index=True)
     workspace_id: Mapped[str] = mapped_column(String(32), index=True)
+    user_id: Mapped[str | None] = mapped_column(String(32))
     type: Mapped[str] = mapped_column(String(40))
     payload: Mapped[dict] = mapped_column(JSON, default=dict)
     ts: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
@@ -371,3 +390,15 @@ def init_db() -> None:
         conn.execute(text("SELECT pg_advisory_xact_lock(424242)"))
         conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
         Base.metadata.create_all(conn)
+        for stmt in MIGRATIONS:
+            conn.execute(text(stmt))
+
+
+# Additive, idempotent schema migrations for tables that already exist.
+MIGRATIONS = [
+    "ALTER TABLE users ADD COLUMN IF NOT EXISTS is_admin boolean NOT NULL DEFAULT false",
+    "ALTER TABLE users ADD COLUMN IF NOT EXISTS last_login_at timestamptz",
+    "ALTER TABLE session_events ADD COLUMN IF NOT EXISTS user_id varchar(32)",
+    "CREATE INDEX IF NOT EXISTS ix_session_events_ts ON session_events (ts DESC)",
+    "CREATE INDEX IF NOT EXISTS ix_audit_log_ts ON audit_log (ts DESC)",
+]

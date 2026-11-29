@@ -85,7 +85,8 @@ class ToolContext:
     def log_event(self, type_: str, payload: dict) -> None:
         try:
             with self.db_factory() as db:
-                db.add(SessionEvent(session_id=self.session_id, workspace_id=self.workspace_id, type=type_,
+                db.add(SessionEvent(session_id=self.session_id, workspace_id=self.workspace_id, user_id=self.user_id,
+                                    type=type_,
                                     payload=json.loads(json.dumps(payload, default=str))))
                 db.commit()
         except Exception as e:  # noqa: BLE001

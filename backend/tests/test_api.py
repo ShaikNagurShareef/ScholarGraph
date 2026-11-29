@@ -81,3 +81,30 @@ def test_ask_agent_loop_with_citations(client):
     with client.stream("POST", f"/workspaces/{ws}/ask", json={"question": "what is attention"}, headers=h) as r:
         body = "".join(r.iter_text())
     assert "event: answer" in body and "[C1]" in body and "3 Model" in body
+
+
+def test_activity_audit_and_admin(client):
+    import uuid
+
+    h, ws = _signup(client, f"d{uuid.uuid4().hex[:6]}@x.io")
+    with client.stream("POST", f"/workspaces/{ws}/ask", json={"question": "anything"}, headers=h) as r:
+        "".join(r.iter_text())
+    act = client.get(f"/workspaces/{ws}/activity", headers=h).json()
+    assert act and act[0]["agent"] == "lead" and act[0]["user"]["email"].startswith("d")
+    tl = client.get(f"/workspaces/{ws}/activity/{act[0]['session_id']}", headers=h).json()
+    assert {"agent_start", "model_step"} <= {e["type"] for e in tl}
+    audit = client.get(f"/workspaces/{ws}/audit", headers=h).json()
+    assert any(a["action"] == "agent.ask" for a in audit)
+    # non-admin is refused; env-listed admin sees every tenant
+    assert client.get("/admin/overview", headers=h).status_code == 403
+    ha, _ = _signup(client, "root-admin@test.io") if client.post(
+        "/auth/login", json={"email": "root-admin@test.io", "password": "password123"}).status_code != 200 else (
+        {"Authorization": "Bearer " + client.post("/auth/login", json={"email": "root-admin@test.io",
+                                                                        "password": "password123"}).json()["access_token"]},
+        None)
+    assert client.get("/me", headers=ha).json()["user"]["is_admin"] is True
+    ov = client.get("/admin/overview", headers=ha).json()
+    assert ov["users"] >= 2 and ov["agent_sessions"] >= 1
+    assert client.get(f"/workspaces/{ws}/papers", headers=ha).status_code == 200  # cross-tenant inspection
+    assert isinstance(client.get("/admin/papers", headers=ha).json(), list)
+    assert client.get("/admin/activity", headers=ha).json()

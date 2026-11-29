@@ -1,222 +1,292 @@
 "use client";
 
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { FormEvent, KeyboardEvent, Suspense, useEffect, useRef, useState } from "react";
-import { api, ask, AskStep, Citation, errMsg, PaperSummary } from "@/lib/api";
+import { KeyboardEvent, Suspense, useEffect, useRef, useState } from "react";
+import {
+  ArrowUp,
+  BadgeCheck,
+  BookOpen,
+  Bot,
+  ChevronDown,
+  CircleAlert,
+  Network,
+  Search,
+  Sparkles,
+  Square,
+  Wrench,
+} from "lucide-react";
+import { ask, AskStep, Citation, api, errMsg, PaperSummary } from "@/lib/api";
 import { useWorkspace } from "@/components/WorkspaceContext";
 import Markdown from "@/components/Markdown";
-import { Button, cx, ErrorBox, inputCls, Spinner } from "@/components/ui";
-import { ArrowUp, ChevronDown, ChevronRight, MessageSquare, Square } from "lucide-react";
+import { Alert, Badge, Card, cx, Select, Spinner } from "@/components/ui";
 
-interface Turn {
+interface Brief {
   id: number;
   question: string;
-  paperTitle?: string;
+  paperId: string;
   steps: AskStep[];
   answer?: string;
   citations: Citation[];
   error?: string;
-  pending: boolean;
+  done: boolean;
 }
 
-export default function AskPage() {
-  return (
-    <Suspense fallback={<div className="p-6"><Spinner /></div>}>
-      <AskInner />
-    </Suspense>
-  );
-}
+const SUGGESTIONS = [
+  "What are the core contributions and how are they evaluated?",
+  "Compare the reported results across datasets",
+  "Which assumptions do the main equations rely on?",
+];
 
 function AskInner() {
   const { wsId } = useWorkspace();
   const params = useSearchParams();
   const [papers, setPapers] = useState<PaperSummary[]>([]);
   const [paperId, setPaperId] = useState(params.get("paper") ?? "");
-  const [question, setQuestion] = useState("");
-  const [turns, setTurns] = useState<Turn[]>([]);
+  const [q, setQ] = useState("");
+  const [briefs, setBriefs] = useState<Brief[]>([]);
+  const [running, setRunning] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
-  const bottomRef = useRef<HTMLDivElement>(null);
-  const busy = turns.some((t) => t.pending);
 
   useEffect(() => {
-    api.papers(wsId).then(setPapers).catch(() => setPapers([]));
+    api.papers(wsId).then((p) => setPapers(p.filter((x) => x.status === "ready"))).catch(() => undefined);
   }, [wsId]);
 
-  useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [turns]);
-
-  useEffect(() => () => abortRef.current?.abort(), []);
-
-  function update(id: number, fn: (t: Turn) => Turn) {
-    setTurns((prev) => prev.map((t) => (t.id === id ? fn(t) : t)));
+  function update(id: number, f: (b: Brief) => Brief) {
+    setBriefs((xs) => xs.map((b) => (b.id === id ? f(b) : b)));
   }
 
-  async function submit(e?: FormEvent) {
-    e?.preventDefault();
-    const q = question.trim();
-    if (!q || busy) return;
+  async function submit(question = q) {
+    const text = question.trim();
+    if (!text || running) return;
     const id = Date.now();
-    const paperTitle = papers.find((p) => p.id === paperId)?.title ?? undefined;
-    setTurns((prev) => [...prev, { id, question: q, paperTitle, steps: [], citations: [], pending: true }]);
-    setQuestion("");
+    setBriefs((xs) => [{ id, question: text, paperId, steps: [], citations: [], done: false }, ...xs]);
+    setQ("");
+    setRunning(true);
     const ctrl = new AbortController();
     abortRef.current = ctrl;
     try {
       await ask(
         wsId,
-        { question: q, ...(paperId ? { paper_id: paperId } : {}) },
+        { question: text, ...(paperId ? { paper_id: paperId } : {}) },
         {
-          onStep: (s) => update(id, (t) => ({ ...t, steps: [...t.steps, s] })),
-          onAnswer: (a) => update(id, (t) => ({ ...t, answer: a.text, citations: a.citations })),
-          onError: (m) => update(id, (t) => ({ ...t, error: m })),
-          onDone: () => update(id, (t) => ({ ...t, pending: false })),
+          onStep: (s) => update(id, (b) => ({ ...b, steps: [...b.steps, s] })),
+          onAnswer: (a) => update(id, (b) => ({ ...b, answer: a.text, citations: a.citations })),
+          onError: (m) => update(id, (b) => ({ ...b, error: m })),
+          onDone: () => update(id, (b) => ({ ...b, done: true })),
         },
         ctrl.signal,
       );
-    } catch (err) {
-      if (!ctrl.signal.aborted) update(id, (t) => ({ ...t, error: errMsg(err) }));
+    } catch (e) {
+      if ((e as Error).name !== "AbortError") update(id, (b) => ({ ...b, error: errMsg(e) }));
     } finally {
-      update(id, (t) => ({ ...t, pending: false }));
+      update(id, (b) => ({ ...b, done: true }));
+      setRunning(false);
     }
   }
 
-  function onKey(e: KeyboardEvent<HTMLTextAreaElement>) {
-    if (e.key === "Enter" && !e.shiftKey) {
-      e.preventDefault();
-      submit();
-    }
+  const composer = (
+    <Card pad={false} className="overflow-hidden focus-within:border-brand-400 focus-within:ring-4 focus-within:ring-brand-100">
+      <textarea
+        value={q}
+        onChange={(e) => setQ(e.target.value)}
+        onKeyDown={(e: KeyboardEvent) => {
+          if (e.key === "Enter" && !e.shiftKey) {
+            e.preventDefault();
+            submit();
+          }
+        }}
+        rows={briefs.length ? 2 : 3}
+        placeholder="Ask a research question about your corpus"
+        className="block w-full resize-none border-0 bg-transparent px-5 pt-4 text-[15px] leading-6 text-ink-900 placeholder:text-ink-400 focus:outline-none"
+      />
+      <div className="flex items-center justify-between gap-3 px-3 pb-3 pt-1">
+        <Select value={paperId} onChange={(e) => setPaperId(e.target.value)} className="w-72 max-w-[60%]">
+          <option value="">All papers ({papers.length})</option>
+          {papers.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.title}
+            </option>
+          ))}
+        </Select>
+        {running ? (
+          <button
+            onClick={() => abortRef.current?.abort()}
+            className="flex h-9 w-9 items-center justify-center rounded-lg bg-ink-900 text-white hover:bg-ink-800"
+            aria-label="Stop"
+          >
+            <Square className="h-3.5 w-3.5 fill-current" />
+          </button>
+        ) : (
+          <button
+            onClick={() => submit()}
+            disabled={!q.trim()}
+            className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-600 text-white shadow-xs hover:bg-brand-700 disabled:bg-ink-200"
+            aria-label="Run query"
+          >
+            <ArrowUp className="h-4 w-4" />
+          </button>
+        )}
+      </div>
+    </Card>
+  );
+
+  if (!briefs.length) {
+    return (
+      <div className="mx-auto flex min-h-[70vh] max-w-3xl flex-col justify-center">
+        <div className="mb-8 text-center">
+          <span className="mx-auto mb-5 flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-600 text-white shadow-card">
+            <Search className="h-5 w-5" />
+          </span>
+          <h1 className="text-[28px] font-semibold tracking-tight text-ink-900">Research query</h1>
+          <div className="mt-3 flex items-center justify-center gap-4 text-[13px] text-ink-500">
+            <span className="flex items-center gap-1.5"><BookOpen className="h-3.5 w-3.5" /> Grounded in {papers.length} paper{papers.length === 1 ? "" : "s"}</span>
+            <span className="flex items-center gap-1.5"><BadgeCheck className="h-3.5 w-3.5" /> Every claim cited</span>
+            <span className="flex items-center gap-1.5"><Network className="h-3.5 w-3.5" /> Graph-aware agents</span>
+          </div>
+        </div>
+        {composer}
+        <div className="mt-5 flex flex-wrap justify-center gap-2">
+          {SUGGESTIONS.map((s) => (
+            <button
+              key={s}
+              onClick={() => submit(s)}
+              className="rounded-full border border-ink-200 bg-white px-3.5 py-1.5 text-[13px] text-ink-700 shadow-xs transition-colors hover:border-brand-200 hover:bg-brand-50 hover:text-brand-700"
+            >
+              {s}
+            </button>
+          ))}
+        </div>
+      </div>
+    );
   }
 
   return (
-    <div className="flex h-screen flex-col">
-      <div className="flex flex-wrap items-center gap-3 border-b border-zinc-800 px-4 py-3">
-        <h1 className="text-lg font-semibold text-white">Ask</h1>
-        <select
-          className={cx(inputCls, "ml-auto w-auto max-w-xs py-1.5")}
-          value={paperId}
-          onChange={(e) => setPaperId(e.target.value)}
-        >
-          <option value="">All papers in workspace</option>
-          {papers
-            .filter((p) => p.status === "ready")
-            .map((p) => (
-              <option key={p.id} value={p.id}>
-                {(p.title || p.arxiv_id || p.id).slice(0, 70)}
-              </option>
-            ))}
-        </select>
+    <div>
+      <div className="mb-8">{composer}</div>
+      <div className="space-y-10">
+        {briefs.map((b) => (
+          <BriefView key={b.id} b={b} papers={papers} />
+        ))}
       </div>
-
-      <div className="flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-3xl space-y-8 px-4 py-6">
-          {turns.length === 0 && (
-            <div className="flex flex-col items-center pt-24 text-zinc-500">
-              <MessageSquare className="h-8 w-8" strokeWidth={1.5} />
-            </div>
-          )}
-          {turns.map((t) => (
-            <div key={t.id} className="space-y-3">
-              <div className="flex justify-end">
-                <div className="max-w-[85%] rounded-lg bg-indigo-600 px-4 py-2 text-sm text-white">
-                  {t.question}
-                  {t.paperTitle && <div className="mt-1 truncate text-sm text-indigo-200">{t.paperTitle}</div>}
-                </div>
-              </div>
-              {(t.steps.length > 0 || t.pending) && <Trace steps={t.steps} pending={t.pending && !t.answer} />}
-              {t.answer !== undefined && (
-                <div className="rounded-lg border border-zinc-800 bg-zinc-900/40 px-6 py-4">
-                  <Markdown text={t.answer} citations={t.citations} />
-                  {t.citations.length > 0 && (
-                    <div className="mt-4 flex flex-wrap gap-2 border-t border-zinc-800 pt-4 text-sm">
-                      {Array.from(new Map(t.citations.map((c) => [c.paper_id, c.paper_title])).entries()).map(
-                        ([pid, title]) => (
-                          <a
-                            key={pid}
-                            href={`/app/papers/${pid}`}
-                            className="max-w-xs truncate rounded-lg border border-zinc-800 px-2 py-1 text-zinc-300 hover:border-zinc-700 hover:text-white"
-                          >
-                            {title}
-                          </a>
-                        ),
-                      )}
-                    </div>
-                  )}
-                </div>
-              )}
-              {t.error && <ErrorBox message={t.error} />}
-            </div>
-          ))}
-          <div ref={bottomRef} />
-        </div>
-      </div>
-
-      <form onSubmit={submit} className="border-t border-zinc-800 bg-zinc-950 px-4 py-3">
-        <div className="mx-auto flex max-w-3xl items-end gap-2">
-          <textarea
-            rows={2}
-            className={cx(inputCls, "h-auto resize-none py-2")}
-            placeholder="Ask a question"
-            value={question}
-            onChange={(e) => setQuestion(e.target.value)}
-            onKeyDown={onKey}
-          />
-          {busy ? (
-            <Button type="button" variant="secondary" title="Stop" onClick={() => abortRef.current?.abort()}>
-              <Square className="h-4 w-4" />
-            </Button>
-          ) : (
-            <Button type="submit" title="Send" disabled={!question.trim()}>
-              <ArrowUp className="h-4 w-4" />
-            </Button>
-          )}
-        </div>
-      </form>
     </div>
   );
 }
 
-function Trace({ steps, pending }: { steps: AskStep[]; pending: boolean }) {
-  const [open, setOpen] = useState(false);
-  const last = steps[steps.length - 1];
+function BriefView({ b, papers }: { b: Brief; papers: PaperSummary[] }) {
+  const [traceOpen, setTraceOpen] = useState(false);
+  const scope = papers.find((p) => p.id === b.paperId)?.title;
+  const supported = b.citations.filter((c) => c.supported !== false).length;
+  const tools = b.steps.filter((s) => s.type === "tool_call").length;
   return (
-    <div className="rounded-lg border border-zinc-800 text-sm">
-      <button
-        type="button"
-        onClick={() => setOpen((o) => !o)}
-        className="flex w-full items-center gap-2 px-3 py-2 text-left text-zinc-400 hover:text-zinc-200"
-      >
-        {pending ? <Spinner className="h-3 w-3" /> : open ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
-        <span className="font-medium">Agent trace</span>
-        <span className="text-zinc-600">
-          {steps.length} step{steps.length === 1 ? "" : "s"}
-        </span>
-        {pending && last && <span className="truncate text-zinc-500">— {last.summary || last.name}</span>}
-      </button>
-      {open && (
-        <ol className="space-y-1.5 border-t border-zinc-800 px-3 py-2">
-          {steps.map((s, i) => (
-            <li key={i} className="flex gap-2">
-              <span
-                className={cx(
-                  "shrink-0 rounded px-2 py-0.5 font-mono text-xs",
-                  s.type === "tool_call"
-                    ? "bg-indigo-500/15 text-indigo-300"
-                    : s.type === "tool_result"
-                      ? "bg-emerald-500/15 text-emerald-300"
-                      : "bg-zinc-800 text-zinc-400",
-                )}
-              >
-                {s.type}
-              </span>
-              <span className="min-w-0">
-                {s.name && <span className="font-mono text-zinc-300">{s.name}</span>}
-                {s.summary && <span className="ml-2 break-words text-zinc-500">{s.summary}</span>}
-              </span>
-            </li>
-          ))}
-        </ol>
-      )}
-    </div>
+    <article className="animate-in grid gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
+      <div className="min-w-0">
+        <div className="mb-4 flex flex-wrap items-center gap-2 text-[13px] text-ink-500">
+          <Badge tone="blue">
+            <Sparkles className="h-3 w-3" /> Research brief
+          </Badge>
+          <span>{scope ? `Scoped to “${scope.slice(0, 60)}”` : "Whole corpus"}</span>
+        </div>
+        <h2 className="text-xl font-semibold leading-8 tracking-tight text-ink-900">{b.question}</h2>
+        <div className="mt-5">
+          {b.error ? (
+            <Alert>{b.error}</Alert>
+          ) : b.answer ? (
+            <Card className="!p-6">
+              <Markdown text={b.answer} citations={b.citations} />
+            </Card>
+          ) : (
+            <Card className="!p-6">
+              <div className="flex items-center gap-3 text-sm text-ink-600">
+                <Spinner />
+                {b.steps.at(-1)?.summary ? <span className="truncate">{b.steps.at(-1)!.summary}</span> : "Planning"}
+              </div>
+              <div className="mt-5 space-y-2.5">
+                <div className="skeleton h-3 w-11/12" />
+                <div className="skeleton h-3 w-10/12" />
+                <div className="skeleton h-3 w-8/12" />
+              </div>
+            </Card>
+          )}
+        </div>
+      </div>
+
+      <aside className="space-y-4 xl:sticky xl:top-6 xl:self-start">
+        <Card pad={false}>
+          <div className="flex items-center justify-between border-b border-ink-100 px-4 py-3">
+            <span className="text-sm font-semibold text-ink-900">Evidence</span>
+            {b.citations.length > 0 && (
+              <Badge tone={supported === b.citations.length ? "green" : "amber"}>
+                <BadgeCheck className="h-3.5 w-3.5" /> {supported}/{b.citations.length} verified
+              </Badge>
+            )}
+          </div>
+          {b.citations.length ? (
+            <ol className="scroll-thin max-h-[440px] divide-y divide-ink-100 overflow-y-auto">
+              {b.citations.map((c) => (
+                <li key={c.marker} className="px-4 py-3.5">
+                  <div className="flex items-start gap-2.5">
+                    <span className={cx("mt-0.5 flex h-5 min-w-[26px] items-center justify-center rounded-md text-[11px] font-semibold", c.supported === false ? "bg-amber-50 text-amber-700" : "bg-brand-50 text-brand-700")}>
+                      {c.marker}
+                    </span>
+                    <div className="min-w-0">
+                      <Link href={`/app/papers/${c.paper_id}`} className="line-clamp-1 text-[13px] font-semibold text-ink-900 hover:text-brand-700">
+                        {c.paper_title}
+                      </Link>
+                      <div className="text-xs text-ink-500">
+                        {[c.section && `§ ${c.section}`, c.page != null && `p. ${c.page}`].filter(Boolean).join(" · ")}
+                      </div>
+                      <p className="mt-1.5 line-clamp-3 text-[13px] leading-5 text-ink-600">{c.quote}</p>
+                      {c.supported === false && (
+                        <div className="mt-1.5 flex items-center gap-1 text-xs font-medium text-amber-700">
+                          <CircleAlert className="h-3.5 w-3.5" /> Weak support
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <div className="px-4 py-6 text-[13px] text-ink-500">{b.done ? "No sources cited" : "Collecting sources…"}</div>
+          )}
+        </Card>
+
+        <Card pad={false}>
+          <button onClick={() => setTraceOpen((o) => !o)} className="flex w-full items-center justify-between px-4 py-3">
+            <span className="flex items-center gap-2 text-sm font-semibold text-ink-900">
+              <Bot className="h-4 w-4 text-ink-400" /> Agent trace
+            </span>
+            <span className="flex items-center gap-2 text-xs text-ink-500">
+              {tools} tool calls
+              <ChevronDown className={cx("h-4 w-4 transition-transform", traceOpen && "rotate-180")} />
+            </span>
+          </button>
+          {traceOpen && (
+            <ol className="scroll-thin max-h-[360px] space-y-0 overflow-y-auto border-t border-ink-100 px-4 py-3">
+              {b.steps.map((s, i) => (
+                <li key={i} className="relative flex gap-3 pb-3 last:pb-0">
+                  <span className={cx("mt-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-full", s.type === "tool_call" ? "bg-brand-50 text-brand-600" : s.type === "tool_result" ? "bg-emerald-50 text-emerald-600" : "bg-ink-100 text-ink-500")}>
+                    {s.type === "tool_call" ? <Wrench className="h-3 w-3" /> : s.type === "tool_result" ? <BadgeCheck className="h-3 w-3" /> : <Bot className="h-3 w-3" />}
+                  </span>
+                  <div className="min-w-0">
+                    <div className="font-mono text-xs font-medium text-ink-800">{s.name}</div>
+                    <div className="line-clamp-2 break-all text-xs text-ink-500">{s.summary}</div>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          )}
+        </Card>
+      </aside>
+    </article>
+  );
+}
+
+export default function AskPage() {
+  return (
+    <Suspense fallback={<Spinner />}>
+      <AskInner />
+    </Suspense>
   );
 }

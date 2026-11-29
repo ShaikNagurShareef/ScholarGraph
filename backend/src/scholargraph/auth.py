@@ -79,6 +79,17 @@ def current_principal(authorization: str | None = Header(None), x_api_key: str |
     return Principal(u)
 
 
+def is_platform_admin(user: User) -> bool:
+    allow = {e.strip().lower() for e in get_settings().admin_emails.split(",") if e.strip()}
+    return bool(user.is_admin) or user.email.lower() in allow
+
+
+def require_admin(principal: Principal = Depends(current_principal)) -> Principal:
+    if principal.api_key_workspace or not is_platform_admin(principal.user):
+        raise HTTPException(403, "platform admin only")
+    return principal
+
+
 def workspace_role(db: Session, principal: Principal, workspace_id: str) -> tuple[Workspace, str]:
     ws = db.get(Workspace, workspace_id)
     if ws is None:
@@ -86,6 +97,8 @@ def workspace_role(db: Session, principal: Principal, workspace_id: str) -> tupl
     if principal.api_key_workspace and principal.api_key_workspace != workspace_id:
         raise HTTPException(403, "API key is not valid for this workspace")
     m = db.scalar(select(Membership).where(Membership.user_id == principal.user.id, Membership.org_id == ws.org_id))
+    if not m and not principal.api_key_workspace and is_platform_admin(principal.user):
+        return ws, "admin"  # platform admins can inspect and operate every tenant (all actions are audited)
     if not m:
         raise HTTPException(404, "workspace not found")  # do not leak existence across tenants
     return ws, m.role

@@ -1,41 +1,103 @@
 @import "tailwindcss";
 
-:root {
-  --background: #09090b;
-  --foreground: #e4e4e7;
-  color-scheme: dark;
+@theme {
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+
+  --color-brand-50: #eef3ff;
+  --color-brand-100: #dbe5ff;
+  --color-brand-200: #bccdff;
+  --color-brand-300: #8eabff;
+  --color-brand-400: #5b7ffa;
+  --color-brand-500: #3a5ef0;
+  --color-brand-600: #2447d6;
+  --color-brand-700: #1c38ad;
+  --color-brand-800: #1b318a;
+  --color-brand-900: #1b2d6e;
+
+  --color-ink-950: #0b1220;
+  --color-ink-900: #101828;
+  --color-ink-800: #1d2939;
+  --color-ink-700: #344054;
+  --color-ink-600: #475467;
+  --color-ink-500: #667085;
+  --color-ink-400: #98a2b3;
+  --color-ink-300: #d0d5dd;
+  --color-ink-200: #e4e7ec;
+  --color-ink-100: #f2f4f7;
+  --color-ink-50: #f8f9fb;
+
+  --shadow-xs: 0 1px 2px rgb(16 24 40 / 0.05);
+  --shadow-card: 0 1px 2px rgb(16 24 40 / 0.04), 0 1px 3px rgb(16 24 40 / 0.06);
+  --shadow-pop: 0 12px 32px -8px rgb(16 24 40 / 0.18), 0 4px 8px -4px rgb(16 24 40 / 0.08);
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
+:root {
+  color-scheme: light;
 }
 
 html,
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  background: var(--color-ink-50);
+  color: var(--color-ink-900);
+  font-family: var(--font-sans);
+  font-feature-settings: "cv11", "ss01";
+  -webkit-font-smoothing: antialiased;
 }
 
-/* Lightweight markdown typography */
-.prose-sg { @apply text-sm leading-7 text-zinc-300; }
-.prose-sg > * + * { @apply mt-4; }
-.prose-sg h1 { @apply mt-8 text-2xl font-semibold tracking-tight text-white; }
-.prose-sg h2 { @apply mt-10 border-b border-zinc-800 pb-2 text-lg font-semibold tracking-tight text-white; }
-.prose-sg h3 { @apply mt-8 text-base font-semibold text-zinc-100; }
-.prose-sg h4 { @apply mt-6 font-semibold text-zinc-100; }
-.prose-sg a { @apply text-indigo-400 underline decoration-indigo-400/40 hover:text-indigo-300; }
-.prose-sg ul { @apply list-disc pl-6; }
-.prose-sg ol { @apply list-decimal pl-6; }
-.prose-sg li + li { @apply mt-1; }
-.prose-sg blockquote { @apply border-l-2 border-indigo-500/60 pl-3 italic text-zinc-300; }
-.prose-sg code { @apply rounded bg-zinc-800 px-1 py-0.5 font-mono text-[0.85em] text-indigo-200; }
-.prose-sg pre { @apply overflow-x-auto rounded-lg bg-zinc-900 p-3 ring-1 ring-zinc-800; }
-.prose-sg pre code { @apply bg-transparent p-0 text-zinc-200; }
-.prose-sg table { @apply block w-full overflow-x-auto border-collapse text-left text-sm; }
-.prose-sg th { @apply border-b border-zinc-700 px-3 py-2 font-medium text-zinc-400; }
-.prose-sg td { @apply border-b border-zinc-800 px-3 py-2 align-top; }
-.prose-sg hr { @apply border-zinc-800; }
-.prose-sg strong { @apply font-semibold text-white; }
-.prose-sg > :first-child { @apply mt-0; }
+::selection {
+  background: var(--color-brand-100);
+}
+
+*:focus-visible {
+  outline: 2px solid var(--color-brand-500);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+.scroll-thin::-webkit-scrollbar { width: 8px; height: 8px; }
+.scroll-thin::-webkit-scrollbar-thumb { background: var(--color-ink-200); border-radius: 8px; }
+
+.dot-grid {
+  background-color: #fbfcfd;
+  background-image: radial-gradient(var(--color-ink-200) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+@keyframes sg-fade-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.animate-in { animation: sg-fade-in 0.18s ease-out both; }
+
+@keyframes sg-shimmer { 0% { background-position: -400px 0; } 100% { background-position: 400px 0; } }
+.skeleton {
+  background: linear-gradient(90deg, var(--color-ink-100) 0%, var(--color-ink-200) 50%, var(--color-ink-100) 100%);
+  background-size: 800px 100%;
+  animation: sg-shimmer 1.4s linear infinite;
+  border-radius: 6px;
+}
+
+/* Report / answer typography */
+.prose-sg { font-size: 15px; line-height: 1.75; color: var(--color-ink-700); }
+.prose-sg > * + * { margin-top: 1rem; }
+.prose-sg h1 { font-size: 1.5rem; line-height: 2rem; font-weight: 600; letter-spacing: -0.015em; color: var(--color-ink-900); margin-top: 0; }
+.prose-sg h2 { font-size: 1.125rem; font-weight: 600; letter-spacing: -0.01em; color: var(--color-ink-900); margin-top: 2.25rem; padding-bottom: 0.5rem; border-bottom: 1px solid var(--color-ink-200); }
+.prose-sg h3 { font-size: 1rem; font-weight: 600; color: var(--color-ink-900); margin-top: 1.75rem; }
+.prose-sg h4 { font-weight: 600; color: var(--color-ink-800); margin-top: 1.25rem; }
+.prose-sg a { color: var(--color-brand-600); text-decoration: none; font-weight: 500; }
+.prose-sg a:hover { text-decoration: underline; }
+.prose-sg ul { list-style: disc; padding-left: 1.4rem; }
+.prose-sg ol { list-style: decimal; padding-left: 1.4rem; }
+.prose-sg li + li { margin-top: 0.35rem; }
+.prose-sg li::marker { color: var(--color-ink-400); }
+.prose-sg blockquote { border-left: 3px solid var(--color-brand-200); padding: 0.25rem 0 0.25rem 1rem; color: var(--color-ink-600); }
+.prose-sg code { background: var(--color-ink-100); border-radius: 4px; padding: 0.1rem 0.35rem; font-family: var(--font-mono); font-size: 0.85em; color: var(--color-ink-800); }
+.prose-sg pre { background: var(--color-ink-950); color: #e6e9ef; border-radius: 10px; padding: 1rem; overflow-x: auto; }
+.prose-sg pre code { background: transparent; color: inherit; padding: 0; }
+.prose-sg table { display: block; width: 100%; overflow-x: auto; border-collapse: separate; border-spacing: 0; font-size: 13.5px; border: 1px solid var(--color-ink-200); border-radius: 10px; }
+.prose-sg thead th { background: var(--color-ink-50); color: var(--color-ink-600); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; text-align: left; padding: 0.6rem 0.85rem; border-bottom: 1px solid var(--color-ink-200); white-space: nowrap; }
+.prose-sg td { padding: 0.65rem 0.85rem; border-bottom: 1px solid var(--color-ink-100); vertical-align: top; color: var(--color-ink-700); }
+.prose-sg tr:last-child td { border-bottom: 0; }
+.prose-sg hr { border-color: var(--color-ink-200); margin: 2rem 0; }
+.prose-sg strong { color: var(--color-ink-900); font-weight: 600; }
+.prose-sg em { color: var(--color-ink-500); }
+.prose-sg .katex { font-size: 1.02em; }
+.prose-sg > :first-child { margin-top: 0; }

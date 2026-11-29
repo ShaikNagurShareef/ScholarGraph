@@ -41,9 +41,9 @@ export interface TokenResponse {
   token_type: string;
 }
 export interface Me {
-  user: { id: Id; email: string; name: string };
+  user: { id: Id; email: string; name: string; is_admin?: boolean };
   orgs: { id: Id; name: string; role: string }[];
-  workspaces: { id: Id; name: string; org_id: Id }[];
+  workspaces: { id: Id; name: string; org_id: Id; role?: string }[];
 }
 export interface Workspace {
   id: Id;
@@ -73,6 +73,10 @@ export interface PaperSummary {
   doi: string | null;
   status: PaperStatus;
   tldr: string | null;
+  error?: string | null;
+  progress?: string | null;
+  source?: string | null;
+  counts?: { claims: number; verified_claims: number; equations: number; results: number; analyses: number };
   created_at: string;
 }
 export interface Claim {
@@ -136,13 +140,14 @@ export interface PaperDetail extends Omit<PaperSummary, "created_at"> {
   concepts: Concept[];
   repositories: Repository[];
   analyses: AnalysisRef[];
+  url?: string | null;
 }
 export interface Job {
   id: Id;
   kind: string;
   status: "queued" | "running" | "done" | "failed";
   error: string | null;
-  progress: number | null;
+  progress: string | null;
   paper_id: Id | null;
   created_at: string;
 }
@@ -173,6 +178,7 @@ export interface Citation {
   section: string | null;
   page: number | null;
   quote: string;
+  supported?: boolean;
 }
 export interface AskStep {
   type: "tool_call" | "tool_result" | "status";
@@ -189,6 +195,8 @@ export interface AnalysisSummary {
   paper_id: Id | null;
   paper_title: string | null;
   status: string;
+  error?: string | null;
+  options?: AnalysisOptions;
   created_at: string;
 }
 export interface AnalysisDetail {
@@ -201,7 +209,42 @@ export interface AnalysisDetail {
   created_at: string;
   session_id: string | null;
   error: string | null;
+  options?: AnalysisOptions;
 }
+export interface Stats {
+  papers: number; ready: number; failed: number; processing: number; concepts: number; claims: number;
+  verified_claims: number; equations: number; results: number; repositories: number; analyses: number;
+}
+export interface SessionSummary {
+  session_id: string; agent: string; task: string; status: string; error?: string | null;
+  user: { id: string; email: string; name: string } | null; workspace: { id: string; name: string } | null;
+  analysis_id?: string | null; paper_id?: string | null; steps: number; tool_calls: number;
+  input_tokens: number; output_tokens: number; started_at: string; ended_at: string; duration_s: number;
+}
+export interface SessionEvent { id: number; type: string; payload: Record<string, unknown>; ts: string }
+export interface AuditRow { id: number; ts: string; action: string; target: string; user_email: string | null; workspace: string | null; workspace_id: string | null }
+export interface AdminOverview {
+  users: number; orgs: number; workspaces: number; papers: number; papers_by_status: Record<string, number>;
+  claims: number; verified_claims: number; equations: number; results: number; concepts: number; repositories: number;
+  analyses: number; analyses_by_kind: Record<string, number>; agent_sessions: number; agent_sessions_7d: number;
+  jobs_failed: number; jobs_pending: number; input_tokens: number; output_tokens: number;
+  papers_per_day: { date: string; count: number }[];
+}
+export interface AdminPaper {
+  id: string; title: string; authors: string[]; year: number | null; arxiv_id: string | null; status: PaperStatus;
+  error: string | null; created_at: string; workspace_id: string; workspace: string; org: string; org_id: string;
+  claims: number; equations: number; results: number; analyses: number;
+}
+export interface AdminUser {
+  id: string; email: string; name: string; is_admin: boolean; created_at: string; last_login_at: string | null;
+  orgs: { org: string; role: string }[]; agent_sessions: number;
+}
+export type AnnotationKind = "claim" | "limitation" | "result" | "equation" | "figure" | "table";
+export interface PdfAnnotation {
+  id: string; kind: AnnotationKind; ref_id: string | null; page: number; rects: number[][];
+  label: string; text: string; explanation: string;
+}
+export interface AnnotationsResponse { has_pdf: boolean; pages: number[][]; items: PdfAnnotation[] }
 export interface AnalysisOptions {
   venue?: string;
   mode?: string;
@@ -304,6 +347,7 @@ export const api = {
   createWorkspace: (name: string, org_id?: string) =>
     req<Workspace>("/workspaces", json("POST", { name, ...(org_id ? { org_id } : {}) })),
 
+  revokeApiKey: (w: string, id: string) => req<void>(`${ws(w)}/api-keys/${encodeURIComponent(id)}`, { method: "DELETE" }),
   apiKeys: (w: string) => req<ApiKey[]>(`${ws(w)}/api-keys`),
   createApiKey: (w: string, name: string) => req<CreatedApiKey>(`${ws(w)}/api-keys`, json("POST", { name })),
 
@@ -319,6 +363,39 @@ export const api = {
   deletePaper: (w: string, pid: string) => req<void>(`${ws(w)}/papers/${encodeURIComponent(pid)}`, { method: "DELETE" }),
 
   jobs: (w: string) => req<Job[]>(`${ws(w)}/jobs`),
+  annotations: (w: string, pid: string, refresh = false) =>
+    req<AnnotationsResponse>(`${ws(w)}/papers/${encodeURIComponent(pid)}/annotations${refresh ? "?refresh=true" : ""}`),
+  pdfBytes: async (w: string, pid: string) => (await rawFetch(`${ws(w)}/papers/${encodeURIComponent(pid)}/pdf`)).arrayBuffer(),
+  downloadPdf: async (w: string, pid: string, annotated: boolean) => {
+    const res = await rawFetch(`${ws(w)}/papers/${encodeURIComponent(pid)}/pdf${annotated ? "?annotated=true" : ""}`);
+    const blob = await res.blob();
+    const m = (res.headers.get("Content-Disposition") || "").match(/filename="?([^";]+)"?/);
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = m?.[1] || "paper.pdf";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  },
+  stats: (w: string) => req<Stats>(`${ws(w)}/stats`),
+  retryPaper: (w: string, pid: string) =>
+    withDrain(w, req<{ paper_id: string; job_id: string }>(`${ws(w)}/papers/${encodeURIComponent(pid)}/retry`, { method: "POST" })),
+  retryFailed: (w: string) => withDrain(w, req<{ retried: number }>(`${ws(w)}/papers/retry-failed`, { method: "POST" })),
+  retryAnalysis: (w: string, id: string) =>
+    withDrain(w, req<{ analysis_id: string }>(`${ws(w)}/analyses/${encodeURIComponent(id)}/retry`, { method: "POST" })),
+  activity: (w: string) => req<SessionSummary[]>(`${ws(w)}/activity?limit=100`),
+  session: (w: string, sid: string) => req<SessionEvent[]>(`${ws(w)}/activity/${encodeURIComponent(sid)}`),
+  audit: (w: string) => req<AuditRow[]>(`${ws(w)}/audit`),
+  admin: {
+    overview: () => req<AdminOverview>(`/admin/overview`),
+    papers: (status?: string) => req<AdminPaper[]>(`/admin/papers${status ? `?status=${status}` : ""}`),
+    users: () => req<AdminUser[]>(`/admin/users`),
+    activity: () => req<SessionSummary[]>(`/admin/activity?limit=200`),
+    session: (sid: string) => req<SessionEvent[]>(`/admin/activity/${encodeURIComponent(sid)}`),
+    audit: () => req<AuditRow[]>(`/admin/audit`),
+  },
 
   graph: (w: string, types: string[]) =>
     req<GraphResponse>(`${ws(w)}/graph?types=${encodeURIComponent(types.join(","))}`),

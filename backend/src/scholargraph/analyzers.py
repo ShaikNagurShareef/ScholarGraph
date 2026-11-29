@@ -129,7 +129,7 @@ def analyze_math(db: Session, ctx: ToolContext, p: Paper, opts: dict) -> tuple[d
           "| Eq. | Role | LaTeX | Depends on |", "|---|---|---|---|"]
     bar = "\\vert "
     for e in eqs:
-        tex = e.latex[:120].replace("|", bar).replace("\n", " ")
+        tex = " ".join(e.latex.replace("|", bar).split())
         md.append(f"| {e.label or '–'} | {e.role} | ${tex}$ | {', '.join(e.depends_on or [])} |")
     md += ["", "## Static checks", ""]
     for k, v in static.items():

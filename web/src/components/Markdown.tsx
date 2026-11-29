@@ -10,8 +10,20 @@ import type { Citation } from "@/lib/api";
 const INLINE_MATH = "⁣m:";
 
 export function Tex({ latex, display = false }: { latex: string; display?: boolean }) {
-  const html = katex.renderToString(latex, { throwOnError: false, displayMode: display, strict: "ignore" });
-  return <span className={display ? "block overflow-x-auto py-2" : ""} dangerouslySetInnerHTML={{ __html: html }} />;
+  // multi-line environments only render in display mode
+  const needsDisplay = /\\begin\{(aligned|align|gather|cases|array|split|matrix|pmatrix|bmatrix)/.test(latex);
+  const html = katex.renderToString(latex, {
+    throwOnError: false,
+    displayMode: display || needsDisplay,
+    strict: "ignore",
+    errorColor: "#667085",
+  });
+  return (
+    <span
+      className={display || needsDisplay ? "block overflow-x-auto py-1.5" : ""}
+      dangerouslySetInnerHTML={{ __html: html }}
+    />
+  );
 }
 
 /** Rewrite $$..$$ to ```math fences and $..$ to marked inline code; outside existing code. */
@@ -56,30 +68,30 @@ function CitationPill({ marker, citation }: { marker: string; citation?: Citatio
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="mx-0.5 rounded-full bg-indigo-500/20 px-1.5 py-0 text-xs font-semibold text-indigo-300 ring-1 ring-inset ring-indigo-500/40 hover:bg-indigo-500/30"
+        className={`mx-0.5 inline-flex h-[18px] min-w-[22px] items-center justify-center rounded-md px-1 align-[1px] text-[11px] font-semibold transition-colors ${citation?.supported === false ? "bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-200 hover:bg-amber-100" : "bg-brand-50 text-brand-700 ring-1 ring-inset ring-brand-200 hover:bg-brand-100"}`}
       >
         {marker}
       </button>
       {open && (
-        <span className="absolute left-0 top-full z-30 mt-1 block w-80 rounded-lg border border-zinc-800 bg-zinc-950 p-4 text-left text-sm shadow-lg">
+        <span className="animate-in absolute left-0 top-full z-30 mt-1.5 block w-96 rounded-xl border border-ink-200 bg-white p-4 text-left text-sm leading-6 shadow-pop">
           {citation ? (
             <>
-              <span className="block font-semibold text-zinc-100">{citation.paper_title}</span>
-              <span className="mt-0.5 block text-zinc-400">
+              <span className="block font-semibold text-ink-900">{citation.paper_title}</span>
+              <span className="mt-0.5 block text-xs text-ink-500">
                 {[citation.section, citation.page != null ? `p. ${citation.page}` : null].filter(Boolean).join(" · ")}
               </span>
-              <span className="mt-2 block border-l-2 border-indigo-500/60 pl-2 italic text-zinc-300">
+              <span className="mt-3 line-clamp-6 block border-l-2 border-brand-200 pl-3 text-[13px] text-ink-600">
                 &ldquo;{citation.quote}&rdquo;
               </span>
               <Link
                 href={`/app/papers/${citation.paper_id}`}
-                className="mt-2 inline-block text-indigo-400 hover:text-indigo-300"
+                className="mt-3 inline-block text-[13px] font-medium text-brand-600 hover:text-brand-700"
               >
                 Open paper &rarr;
               </Link>
             </>
           ) : (
-            <span className="text-zinc-400">No source found for {marker}.</span>
+            <span className="text-ink-500">Source unavailable</span>
           )}
         </span>
       )}

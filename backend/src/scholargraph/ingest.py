@@ -373,4 +373,13 @@ def ingest_paper(db: Session, paper: Paper, progress: Callable[[str], None] = la
         log.warning("embedding failed for paper %s: %s", paper.id, e)
     paper.status = "ready"
     paper.error = None
+    if paper.pdf:
+        progress("annotating PDF")
+        try:
+            from .annotate import build_annotations
+
+            db.flush()
+            build_annotations(db, paper)
+        except Exception as e:  # noqa: BLE001 — annotations are rebuilt lazily by the reader
+            log.warning("annotation build failed for %s: %s", paper.id, e)
     progress("done")

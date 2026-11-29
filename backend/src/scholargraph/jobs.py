@@ -95,20 +95,24 @@ def run_job(job: Job) -> None:
                 return
             a.status = "running"
             db.commit()
-            ctx = new_context(a.workspace_id, None)
+            ctx = new_context(a.workspace_id, (a.options or {}).get("_user_id"))
             a.session_id = ctx.session_id
             p = db.get(Paper, a.paper_id) if a.paper_id else None
             if a.kind != "litreview" and (p is None or p.status != "ready"):
                 raise ValueError("paper is not ready yet")
             _progress(job.id)(f"running {a.kind} analyzer")
-            ctx.log_event("analysis_start", {"analysis_id": a.id, "kind": a.kind})
+            ctx.log_event("agent_start", {"agent": f"analyzer:{a.kind}", "task": a.kind, "analysis_id": a.id,
+                                          "paper_id": a.paper_id, "options": {k: v for k, v in (a.options or {}).items()
+                                                                              if not k.startswith("_")}})
             data, md = ANALYZERS[a.kind](db, ctx, p, a.options or {})
             a.data = {**data, "usage": {"input_tokens": ctx.usage.input_tokens,
                                         "output_tokens": ctx.usage.output_tokens, "calls": ctx.usage.calls}}
             a.markdown = md
             a.status = "done"
             a.error = None
-            ctx.log_event("analysis_end", {"analysis_id": a.id})
+            ctx.log_event("agent_end", {"agent": f"analyzer:{a.kind}", "analysis_id": a.id, "status": "done"})
+            ctx.log_event("usage", {"input_tokens": ctx.usage.input_tokens, "output_tokens": ctx.usage.output_tokens,
+                                    "calls": ctx.usage.calls})
             db.commit()
             G.invalidate(a.workspace_id)
 

@@ -1,159 +1,172 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
-import { API_URL, ApiKey, api, CreatedApiKey, errMsg, Workspace } from "@/lib/api";
+import { KeyRound, Plus, Trash2 } from "lucide-react";
+import { api, API_URL, ApiKey, errMsg } from "@/lib/api";
 import { useWorkspace } from "@/components/WorkspaceContext";
-import { Button, Card, CopyButton, Empty, ErrorBox, fmtDate, inputCls, PageHeader } from "@/components/ui";
+import {
+  Alert,
+  Button,
+  Card,
+  CardHeader,
+  CopyButton,
+  EmptyState,
+  Field,
+  IconButton,
+  Input,
+  Modal,
+  PageHeader,
+  relTime,
+  table,
+  toast,
+} from "@/components/ui";
 
 export default function SettingsPage() {
   const { wsId, me } = useWorkspace();
+  const ws = me.workspaces.find((w) => w.id === wsId);
   const [keys, setKeys] = useState<ApiKey[] | null>(null);
-  const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
-  const [name, setName] = useState("");
-  const [created, setCreated] = useState<CreatedApiKey | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
+  const [newKey, setNewKey] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    try {
-      const [k, w] = await Promise.all([api.apiKeys(wsId), api.workspaces()]);
-      setKeys(k);
-      setWorkspaces(w);
-    } catch (e) {
-      setError(errMsg(e));
-    }
+  const load = useCallback(() => {
+    api.apiKeys(wsId).then(setKeys).catch((e) => setError(errMsg(e)));
   }, [wsId]);
-
-  useEffect(() => {
-    setCreated(null);
-    load();
-  }, [load]);
+  useEffect(load, [load]);
 
   async function create(e: FormEvent) {
     e.preventDefault();
-    if (!name.trim()) return;
     setBusy(true);
-    setError(null);
     try {
-      setCreated(await api.createApiKey(wsId, name.trim()));
+      const k = await api.createApiKey(wsId, name.trim() || "API key");
+      setNewKey(k.key);
       setName("");
-      await load();
-    } catch (err) {
-      setError(errMsg(err));
+      setCreating(false);
+      load();
+    } catch (e) {
+      toast.err(errMsg(e));
     } finally {
       setBusy(false);
     }
   }
 
-  const ws: Workspace | undefined = workspaces.find((w) => w.id === wsId) ?? me.workspaces.find((w) => w.id === wsId);
-  const org = me.orgs.find((o) => o.id === ws?.org_id);
-  const keyPlaceholder = created?.key ?? "sg_your_api_key";
+  async function revoke(k: ApiKey) {
+    if (!confirm(`Revoke “${k.name}”? Clients using it stop working immediately.`)) return;
+    try {
+      await api.revokeApiKey(wsId, k.id);
+      toast.ok("Key revoked");
+      load();
+    } catch (e) {
+      toast.err(errMsg(e));
+    }
+  }
 
-  const cliSnippet = `export SG_API_URL=${API_URL}
-export SG_API_KEY=${keyPlaceholder}
+  const snippet = `export SG_API_URL=${API_URL}
 export SG_WORKSPACE=${wsId}
+export SG_API_KEY=sg_…
 
-sg ask "What is multi-head attention?"
-
-curl -X POST "$SG_API_URL/workspaces/$SG_WORKSPACE/papers" \\
-  -H "Authorization: Bearer $SG_API_KEY" \\
-  -H "Content-Type: application/json" \\
-  -d '{"source":"1706.03762"}'`;
+sg ingest 1706.03762
+sg ask "What does scaled dot-product attention assume?"
+sg review <paper_id> --venue iclr`;
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6 px-6 py-8">
+    <>
       <PageHeader title="Settings" />
-      <ErrorBox message={error} />
-
-      <Card>
-        <h2 className="text-sm font-semibold text-white">Workspace</h2>
-        <dl className="mt-3 grid grid-cols-[140px_1fr] gap-y-2 text-sm">
-          <dt className="text-zinc-500">Name</dt>
-          <dd className="text-zinc-200">{ws?.name}</dd>
-          <dt className="text-zinc-500">Workspace ID</dt>
-          <dd className="font-mono text-sm text-zinc-300">{wsId}</dd>
-          <dt className="text-zinc-500">Organization</dt>
-          <dd className="text-zinc-200">
-            {org?.name ?? ws?.org_id}
-            {org?.role && <span className="ml-2 text-sm text-zinc-500">({org.role})</span>}
-          </dd>
-          {ws?.paper_count != null && (
-            <>
-              <dt className="text-zinc-500">Papers</dt>
-              <dd className="text-zinc-200">{ws.paper_count}</dd>
-            </>
-          )}
-          <dt className="text-zinc-500">API URL</dt>
-          <dd className="font-mono text-sm text-zinc-300">{API_URL}</dd>
-        </dl>
-      </Card>
-
-      <Card>
-        <h2 className="text-sm font-semibold text-white">API keys</h2>
-        <form onSubmit={create} className="mt-4 flex gap-2">
-          <input
-            className={inputCls}
-            placeholder="Key name"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-          />
-          <Button type="submit" disabled={busy || !name.trim()}>
-            Create key
-          </Button>
-        </form>
-        {created && (
-          <div className="mt-4 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-4">
-            <div className="flex items-center gap-2">
-              <code className="flex-1 overflow-x-auto rounded bg-zinc-950 px-3 py-2 font-mono text-sm text-emerald-200">
-                {created.key}
-              </code>
-              <CopyButton text={created.key} />
-            </div>
+      <div className="grid gap-6 lg:grid-cols-[1fr_1fr]">
+        <Card pad={false}>
+          <CardHeader title="Workspace" />
+          <dl className="divide-y divide-ink-100 text-sm">
+            <Row k="Name" v={ws?.name} />
+            <Row k="Organization" v={me.orgs[0]?.name} />
+            <Row k="Your role" v={<span className="capitalize">{ws?.role ?? me.orgs[0]?.role}</span>} />
+            <Row k="Workspace ID" v={<span className="flex items-center gap-2 font-mono text-xs">{wsId}<CopyButton text={wsId} /></span>} />
+          </dl>
+        </Card>
+        <Card pad={false}>
+          <CardHeader title="Command line" />
+          <div className="p-5">
+            <pre className="overflow-x-auto rounded-lg bg-ink-950 p-4 font-mono text-[12.5px] leading-6 text-ink-200">{snippet}</pre>
           </div>
-        )}
-        <div className="mt-4">
-          {keys === null ? null : keys.length === 0 ? (
-            <Empty>No API keys</Empty>
-          ) : (
-            <table className="w-full text-left text-sm">
-              <thead className="border-b border-zinc-800 text-sm text-zinc-500">
+        </Card>
+      </div>
+
+      <Card pad={false} className="mt-6 overflow-hidden">
+        <CardHeader
+          title="API keys"
+          icon={KeyRound}
+          actions={
+            <Button size="sm" icon={Plus} onClick={() => setCreating(true)}>
+              Create key
+            </Button>
+          }
+        />
+        {error && <div className="p-5"><Alert>{error}</Alert></div>}
+        {keys && keys.length === 0 ? (
+          <EmptyState icon={KeyRound} title="No API keys" compact />
+        ) : (
+          <div className={table.wrap}>
+            <table className={table.table}>
+              <thead>
                 <tr>
-                  <th className="py-2 font-normal">Name</th>
-                  <th className="py-2 font-normal">Prefix</th>
-                  <th className="py-2 font-normal">Created</th>
+                  <th className={table.th}>Name</th>
+                  <th className={table.th}>Key</th>
+                  <th className={table.th}>Created</th>
+                  <th className={table.th} />
                 </tr>
               </thead>
-              <tbody className="divide-y divide-zinc-800">
-                {keys.map((k) => (
-                  <tr key={k.id}>
-                    <td className="py-2 text-zinc-200">{k.name}</td>
-                    <td className="py-2 font-mono text-sm text-zinc-400">{k.prefix}...</td>
-                    <td className="py-2 text-sm text-zinc-500">{fmtDate(k.created_at)}</td>
+              <tbody>
+                {(keys ?? []).map((k) => (
+                  <tr key={k.id} className={table.tr}>
+                    <td className={`${table.td} font-medium text-ink-900`}>{k.name}</td>
+                    <td className={`${table.td} font-mono text-[13px]`}>{k.prefix}••••••••</td>
+                    <td className={`${table.td} text-[13px] text-ink-500`}>{relTime(k.created_at)}</td>
+                    <td className={`${table.td} text-right`}>
+                      <IconButton icon={Trash2} label="Revoke" onClick={() => revoke(k)} />
+                    </td>
                   </tr>
                 ))}
               </tbody>
             </table>
-          )}
-        </div>
+          </div>
+        )}
       </Card>
 
-      <Card>
-        <h2 className="text-sm font-semibold text-white">CLI</h2>
-        <Snippet text={cliSnippet} />
-      </Card>
-    </div>
+      <Modal
+        open={creating}
+        onClose={() => setCreating(false)}
+        title="Create API key"
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setCreating(false)}>Cancel</Button>
+            <Button form="key" type="submit" loading={busy}>Create</Button>
+          </>
+        }
+      >
+        <form id="key" onSubmit={create}>
+          <Field label="Name">
+            <Input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="CI pipeline" />
+          </Field>
+        </form>
+      </Modal>
+
+      <Modal open={!!newKey} onClose={() => setNewKey(null)} title="Your new API key" footer={<Button onClick={() => setNewKey(null)}>Done</Button>}>
+        <Alert tone="amber">Copy it now — it won’t be shown again.</Alert>
+        <div className="mt-4 flex items-center gap-2 rounded-lg border border-ink-200 bg-ink-50 p-3">
+          <code className="min-w-0 flex-1 truncate font-mono text-[13px] text-ink-900">{newKey}</code>
+          {newKey && <CopyButton text={newKey} />}
+        </div>
+      </Modal>
+    </>
   );
 }
 
-function Snippet({ text }: { text: string }) {
+function Row({ k, v }: { k: string; v: React.ReactNode }) {
   return (
-    <div className="relative mt-4">
-      <pre className="overflow-x-auto rounded-lg bg-zinc-950 p-4 pr-24 font-mono text-sm text-zinc-300 ring-1 ring-zinc-800">
-        {text}
-      </pre>
-      <div className="absolute right-2 top-2">
-        <CopyButton text={text} />
-      </div>
+    <div className="flex items-center justify-between gap-4 px-5 py-3.5">
+      <dt className="text-ink-500">{k}</dt>
+      <dd className="text-right font-medium text-ink-900">{v}</dd>
     </div>
   );
 }

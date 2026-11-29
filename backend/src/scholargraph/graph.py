@@ -39,6 +39,15 @@ def build_graph(db: Session, workspace_id: str) -> nx.MultiDiGraph:
         pn, cn = f"paper:{pc.paper_id}", cnode.get(pc.concept_id)
         if pn in g and cn:
             g.add_edge(pn, cn, relation=pc.role, paper=pc.paper_id)
+    linked: set[tuple[str, str]] = {(u, v) for u, v in g.edges()}
+    for res in db.scalars(select(Result).where(Result.workspace_id == ws)).all():
+        pn = f"paper:{res.paper_id}"
+        for cid, rel in ((res.method_concept_id, "reports_method"), (res.dataset_concept_id, "evaluates_on"),
+                         (res.metric_concept_id, "measured_by")):
+            cn = cnode.get(cid or "")
+            if pn in g and cn and (pn, cn) not in linked:
+                g.add_edge(pn, cn, relation=rel, paper=res.paper_id)
+                linked.add((pn, cn))
     for r in db.scalars(select(ConceptRelation).where(ConceptRelation.workspace_id == ws)).all():
         a, b = cnode.get(r.src_id), cnode.get(r.dst_id)
         if a and b:
@@ -49,7 +58,8 @@ def build_graph(db: Session, workspace_id: str) -> nx.MultiDiGraph:
         g.add_edge(f"paper:{cl.paper_id}", n, relation="has_claim")
     for eq in db.scalars(select(Equation).where(Equation.workspace_id == ws)).all():
         n = f"equation:{eq.id}"
-        g.add_node(n, type="equation", label=f"Eq. {eq.label}" if eq.label else eq.latex[:40], latex=eq.latex,
+        g.add_node(n, type="equation", label=f"Eq. {eq.label}" if eq.label else (eq.description or "Equation")[:40],
+                   latex=eq.latex,
                    ref=eq.id, role=eq.role)
         g.add_edge(f"paper:{eq.paper_id}", n, relation="has_equation")
     eq_by_label: dict[tuple[str, str], str] = {}

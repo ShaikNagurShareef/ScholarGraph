@@ -1,30 +1,70 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { DragEvent, FormEvent, useCallback, useEffect, useRef, useState } from "react";
-import { api, drainJobs, errMsg, Job, PaperSummary } from "@/lib/api";
+import { DragEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  BookOpenCheck,
+  FileText,
+  FileUp,
+  Lightbulb,
+  MoreHorizontal,
+  Plus,
+  Quote,
+  RotateCw,
+  Search,
+  Sigma,
+  Table2,
+  Trash2,
+  UploadCloud,
+} from "lucide-react";
+import { api, drainJobs, errMsg, PaperSummary, Stats } from "@/lib/api";
 import { useWorkspace } from "@/components/WorkspaceContext";
-import { Button, cx, Empty, ErrorBox, fmtDate, inputCls, PageHeader, Spinner, StatTile, StatusBadge } from "@/components/ui";
-import { FileText, Lightbulb, Quote, Sigma, Trash2, Upload } from "lucide-react";
+import {
+  Alert,
+  Button,
+  Card,
+  cx,
+  EmptyState,
+  Field,
+  fmtNum,
+  IconButton,
+  Kpi,
+  Menu,
+  Modal,
+  PageHeader,
+  relTime,
+  Segmented,
+  Skeleton,
+  StatusPill,
+  table,
+  Tabs,
+  Textarea,
+  toast,
+  Input,
+} from "@/components/ui";
+
+type Filter = "all" | "ready" | "active" | "failed";
 
 export default function LibraryPage() {
-  const { wsId } = useWorkspace();
+  const { wsId, me } = useWorkspace();
   const router = useRouter();
   const [papers, setPapers] = useState<PaperSummary[] | null>(null);
-  const [jobs, setJobs] = useState<Job[]>([]);
-  const [source, setSource] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [stats, setStats] = useState<Stats | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [drag, setDrag] = useState(false);
-  const [counts, setCounts] = useState<Record<string, number> | null>(null);
-  const fileRef = useRef<HTMLInputElement>(null);
+  const [filter, setFilter] = useState<Filter>("all");
+  const [q, setQ] = useState("");
+  const [adding, setAdding] = useState(false);
+  const [retryingAll, setRetryingAll] = useState(false);
+  const wsName = me.workspaces.find((w) => w.id === wsId)?.name ?? "Library";
 
   const load = useCallback(async () => {
     try {
-      const [p, j] = await Promise.all([api.papers(wsId), api.jobs(wsId).catch(() => [] as Job[])]);
+      const [p, s] = await Promise.all([api.papers(wsId), api.stats(wsId)]);
       setPapers(p);
-      setJobs(j);
-      if (p.some((x) => x.status === "queued") || j.some((x) => x.status === "queued")) drainJobs(wsId);
+      setStats(s);
+      setError(null);
+      if (p.some((x) => x.status === "queued")) drainJobs(wsId);
     } catch (e) {
       setError(errMsg(e));
     }
@@ -35,218 +75,432 @@ export default function LibraryPage() {
     load();
   }, [load]);
 
-  const active =
-    (papers ?? []).some((p) => p.status === "queued" || p.status === "processing") ||
-    jobs.some((j) => j.status === "queued" || j.status === "running");
-
+  const active = papers?.some((p) => p.status === "queued" || p.status === "processing");
   useEffect(() => {
     if (!active) return;
     const t = setInterval(load, 4000);
     return () => clearInterval(t);
   }, [active, load]);
 
-  async function add(e: FormEvent) {
-    e.preventDefault();
-    if (!source.trim()) return;
-    setBusy(true);
-    setError(null);
+  const counts = useMemo(() => {
+    const c = { all: 0, ready: 0, active: 0, failed: 0 };
+    for (const p of papers ?? []) {
+      c.all++;
+      if (p.status === "ready") c.ready++;
+      else if (p.status === "failed") c.failed++;
+      else c.active++;
+    }
+    return c;
+  }, [papers]);
+
+  const rows = useMemo(() => {
+    const needle = q.trim().toLowerCase();
+    return (papers ?? []).filter((p) => {
+      if (filter === "ready" && p.status !== "ready") return false;
+      if (filter === "failed" && p.status !== "failed") return false;
+      if (filter === "active" && !(p.status === "queued" || p.status === "processing")) return false;
+      if (!needle) return true;
+      return [p.title, p.authors.join(" "), p.arxiv_id, p.doi].some((v) => v?.toLowerCase().includes(needle));
+    });
+  }, [papers, filter, q]);
+
+  async function retry(p: PaperSummary) {
     try {
-      await api.addPaper(wsId, source.trim());
-      setSource("");
-      await load();
-    } catch (err) {
-      setError(errMsg(err));
-    } finally {
-      setBusy(false);
+      await api.retryPaper(wsId, p.id);
+      toast.ok("Ingest restarted");
+      load();
+    } catch (e) {
+      toast.err(errMsg(e));
     }
   }
 
-  async function upload(files: FileList | File[]) {
-    const pdfs = Array.from(files).filter((f) => f.type === "application/pdf" || f.name.toLowerCase().endsWith(".pdf"));
-    if (!pdfs.length) {
-      setError("Please drop PDF files.");
-      return;
-    }
-    setBusy(true);
-    setError(null);
+  async function retryAll() {
+    setRetryingAll(true);
     try {
-      for (const f of pdfs) await api.uploadPaper(wsId, f);
-      await load();
-    } catch (err) {
-      setError(errMsg(err));
+      const r = await api.retryFailed(wsId);
+      toast.ok(`${r.retried} paper${r.retried === 1 ? "" : "s"} re-queued`);
+      load();
+    } catch (e) {
+      toast.err(errMsg(e));
     } finally {
-      setBusy(false);
+      setRetryingAll(false);
     }
   }
 
   async function remove(p: PaperSummary) {
-    if (!confirm(`Delete "${p.title || p.arxiv_id || p.id}"?`)) return;
+    if (!confirm(`Delete “${p.title}”? Extracted claims, equations and analyses are removed too.`)) return;
     try {
       await api.deletePaper(wsId, p.id);
-      await load();
-    } catch (err) {
-      setError(errMsg(err));
+      toast.ok("Paper deleted");
+      load();
+    } catch (e) {
+      toast.err(errMsg(e));
     }
   }
 
-  const jobFor = (pid: string) =>
-    jobs.find((j) => j.paper_id === pid && (j.status === "queued" || j.status === "running"));
-  const readyCount = (papers ?? []).filter((p) => p.status === "ready").length;
-  useEffect(() => {
-    api
-      .graph(wsId, ["paper", "concept", "claim", "equation"])
-      .then((g) => {
-        const c: Record<string, number> = {};
-        for (const n of g.elements.nodes) c[n.data.type] = (c[n.data.type] ?? 0) + 1;
-        setCounts(c);
-      })
-      .catch(() => setCounts(null));
-  }, [wsId, readyCount]);
-
-  const failedJobs = jobs.filter((j) => j.status === "failed").slice(0, 3);
-
   return (
-    <div className="mx-auto max-w-6xl px-6 py-8">
+    <>
       <PageHeader
         title="Library"
-        actions={active ? <span className="flex items-center gap-2 text-sm text-zinc-400"><Spinner /> Processing</span> : null}
+        crumbs={[{ label: wsName }]}
+        actions={
+          <>
+            {counts.failed > 0 && (
+              <Button variant="secondary" icon={RotateCw} loading={retryingAll} onClick={retryAll}>
+                Retry failed ({counts.failed})
+              </Button>
+            )}
+            <Button icon={Plus} onClick={() => setAdding(true)}>
+              Add papers
+            </Button>
+          </>
+        }
       />
 
-      <div className="mb-8 grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <StatTile label="Papers" value={papers?.length ?? "–"} icon={<FileText className="h-4 w-4" />} />
-        <StatTile label="Concepts" value={counts?.concept ?? "–"} icon={<Lightbulb className="h-4 w-4" />} />
-        <StatTile label="Claims" value={counts?.claim ?? "–"} icon={<Quote className="h-4 w-4" />} />
-        <StatTile label="Equations" value={counts?.equation ?? "–"} icon={<Sigma className="h-4 w-4" />} />
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <Kpi label="Papers" value={stats ? fmtNum(stats.ready) : "—"} icon={FileText} tone="blue" sub={stats && stats.processing > 0 ? `${stats.processing} in progress` : undefined} />
+        <Kpi label="Concepts" value={stats ? fmtNum(stats.concepts) : "—"} icon={Lightbulb} tone="teal" />
+        <Kpi
+          label="Verified claims"
+          value={stats ? fmtNum(stats.verified_claims) : "—"}
+          icon={Quote}
+          tone="violet"
+          sub={stats && stats.claims > 0 ? `${Math.round((100 * stats.verified_claims) / stats.claims)}% of ${fmtNum(stats.claims)}` : undefined}
+        />
+        <Kpi label="Equations" value={stats ? fmtNum(stats.equations) : "—"} icon={Sigma} tone="amber" sub={stats ? `${fmtNum(stats.results)} results` : undefined} />
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
-        <form onSubmit={add} className="flex gap-2">
-          <input
-            className={inputCls}
-            placeholder="arXiv ID / URL / DOI"
-            value={source}
-            onChange={(e) => setSource(e.target.value)}
-          />
-          <Button type="submit" disabled={busy || !source.trim()}>
-            Add
-          </Button>
-        </form>
-        <div
-          onDragOver={(e: DragEvent) => {
-            e.preventDefault();
-            setDrag(true);
-          }}
-          onDragLeave={() => setDrag(false)}
-          onDrop={(e: DragEvent) => {
-            e.preventDefault();
-            setDrag(false);
-            upload(e.dataTransfer.files);
-          }}
-          onClick={() => fileRef.current?.click()}
-          className={cx(
-            "flex cursor-pointer items-center justify-center rounded-md border border-dashed px-3 py-2 text-sm transition-colors",
-            drag ? "border-indigo-400 bg-indigo-500/10 text-indigo-200" : "border-zinc-700 text-zinc-400 hover:border-zinc-500",
-          )}
-        >
-          {busy ? (
-            <Spinner />
-          ) : (
-            <>
-              <Upload className="h-4 w-4" /> Upload PDF
-            </>
-          )}
-          <input
-            ref={fileRef}
-            type="file"
-            accept="application/pdf,.pdf"
-            multiple
-            hidden
-            onChange={(e) => {
-              if (e.target.files) upload(e.target.files);
-              e.target.value = "";
-            }}
-          />
+      {error && (
+        <div className="mt-6">
+          <Alert action={<Button variant="secondary" size="sm" onClick={load}>Retry</Button>}>{error}</Alert>
         </div>
-      </div>
+      )}
 
-      <div className="mt-4 space-y-2">
-        <ErrorBox message={error} />
-        {failedJobs.map((j) => (
-          <ErrorBox key={j.id} message={`Job ${j.kind} failed: ${j.error ?? "unknown error"}`} />
-        ))}
-      </div>
+      <Card pad={false} className="mt-8 overflow-hidden">
+        <div className="flex flex-wrap items-end justify-between gap-4 px-5 pt-4">
+          <Tabs<Filter>
+            className="border-none"
+            value={filter}
+            onChange={setFilter}
+            tabs={[
+              { key: "all", label: "All", count: counts.all },
+              { key: "ready", label: "Ready", count: counts.ready },
+              { key: "active", label: "In progress", count: counts.active },
+              { key: "failed", label: "Failed", count: counts.failed },
+            ]}
+          />
+          <Input icon={Search} className="mb-3 w-full sm:w-72" placeholder="Search papers" value={q} onChange={(e) => setQ(e.target.value)} />
+        </div>
 
-      <div className="mt-6">
         {papers === null ? (
-          <div className="flex justify-center p-10">
-            <Spinner className="h-6 w-6" />
+          <div className="space-y-4 border-t border-ink-200 p-5">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="flex items-center gap-4">
+                <Skeleton className="h-9 w-9 rounded-lg" />
+                <div className="flex-1 space-y-2">
+                  <Skeleton className="w-2/5" />
+                  <Skeleton className="h-3 w-1/4" />
+                </div>
+              </div>
+            ))}
           </div>
-        ) : papers.length === 0 ? (
-          <Empty>No papers yet</Empty>
+        ) : rows.length === 0 ? (
+          <div className="border-t border-ink-200">
+            {papers.length === 0 ? (
+              <EmptyState
+                icon={BookOpenCheck}
+                title="Your library is empty"
+                action={
+                  <Button icon={Plus} onClick={() => setAdding(true)}>
+                    Add papers
+                  </Button>
+                }
+              />
+            ) : (
+              <EmptyState icon={Search} title="No matching papers" compact />
+            )}
+          </div>
         ) : (
-          <div className="overflow-x-auto rounded-lg border border-zinc-800">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b border-zinc-800 text-sm text-zinc-500">
+          <div className={table.wrap}>
+            <table className={table.table}>
+              <thead>
                 <tr>
-                  <th className="px-4 py-3 font-normal">Title</th>
-                  <th className="px-4 py-3 font-normal">Year</th>
-                  <th className="px-4 py-3 font-normal">Venue</th>
-                  <th className="px-4 py-3 font-normal">Status</th>
-                  <th className="px-4 py-3 font-normal">Added</th>
-                  <th className="px-4 py-3" />
+                  <th className={table.th}>Paper</th>
+                  <th className={cx(table.th, "hidden md:table-cell")}>Year</th>
+                  <th className={cx(table.th, "hidden xl:table-cell")}>Extracted</th>
+                  <th className={cx(table.th, "hidden md:table-cell")}>Source</th>
+                  <th className={table.th}>Status</th>
+                  <th className={cx(table.th, "hidden lg:table-cell")}>Added</th>
+                  <th className={cx(table.th, "w-24")} />
                 </tr>
               </thead>
-              <tbody className="divide-y divide-zinc-800">
-                {papers.map((p) => {
-                  const j = jobFor(p.id);
-                  return (
-                    <tr
-                      key={p.id}
-                      onClick={() => router.push(`/app/papers/${p.id}`)}
-                      className="cursor-pointer hover:bg-zinc-900/60"
-                    >
-                      <td className="max-w-xl px-4 py-3">
-                        <div className="font-medium text-zinc-100">{p.title || p.arxiv_id || p.doi || "Untitled"}</div>
-                        <div className="truncate text-sm text-zinc-500">
-                          {p.authors?.slice(0, 4).join(", ")}
-                          {p.authors && p.authors.length > 4 ? " et al." : ""}
-                        </div>
-                      </td>
-                      <td className="px-4 py-3 text-zinc-300">{p.year ?? ""}</td>
-                      <td className="px-4 py-3 text-zinc-300">{p.venue ?? ""}</td>
-                      <td className="px-4 py-3">
-                        <StatusBadge status={p.status} />
-                        {j?.progress != null && (
-                          <div className="mt-1 h-1 w-20 overflow-hidden rounded bg-zinc-800">
-                            <div
-                              className="h-full bg-indigo-500"
-                              style={{ width: `${Math.round((j.progress > 1 ? j.progress / 100 : j.progress) * 100)}%` }}
-                            />
+              <tbody>
+                {rows.map((p) => (
+                  <tr
+                    key={p.id}
+                    className={cx(table.tr, p.status === "ready" && "cursor-pointer")}
+                    onClick={() => p.status === "ready" && router.push(`/app/papers/${p.id}`)}
+                  >
+                    <td className={table.td}>
+                      <div className="flex items-center gap-3.5">
+                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-ink-200 bg-ink-50 text-ink-500">
+                          <FileText className="h-4 w-4" />
+                        </span>
+                        <div className="min-w-0 max-w-[560px]">
+                          <Link
+                            href={`/app/papers/${p.id}`}
+                            onClick={(e) => e.stopPropagation()}
+                            className="block truncate font-medium text-ink-900 hover:text-brand-700"
+                          >
+                            {p.title || p.source || "Untitled"}
+                          </Link>
+                          <div className="mt-0.5 truncate text-[13px] text-ink-500">
+                            {p.status === "failed" && p.error ? (
+                              <span className="text-red-600">{p.error}</span>
+                            ) : p.status === "processing" && p.progress ? (
+                              <span className="text-brand-700">{capitalize(p.progress)}…</span>
+                            ) : (
+                              authorLine(p.authors) || "—"
+                            )}
                           </div>
+                        </div>
+                      </div>
+                    </td>
+                    <td className={cx(table.td, "hidden tabular-nums md:table-cell")}>{p.year ?? "—"}</td>
+                    <td className={cx(table.td, "hidden xl:table-cell")}>
+                      {p.status === "ready" && p.counts ? <Coverage c={p.counts} /> : <span className="text-ink-300">—</span>}
+                    </td>
+                    <td className={cx(table.td, "hidden md:table-cell")}>
+                      <span className="text-[13px] text-ink-600">{p.arxiv_id ? `arXiv ${p.arxiv_id}` : p.doi ? "DOI" : p.source?.startsWith("upload:") ? "Upload" : "URL"}</span>
+                    </td>
+                    <td className={table.td}>
+                      <StatusPill status={p.status} />
+                    </td>
+                    <td className={cx(table.td, "hidden whitespace-nowrap text-[13px] text-ink-500 lg:table-cell")}>{relTime(p.created_at)}</td>
+                    <td className={cx(table.td, "text-right")} onClick={(e) => e.stopPropagation()}>
+                      <div className="flex items-center justify-end gap-1">
+                        {p.status === "failed" && (
+                          <Button size="sm" variant="secondary" icon={RotateCw} onClick={() => retry(p)}>
+                            Retry
+                          </Button>
                         )}
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-sm text-zinc-500">{fmtDate(p.created_at)}</td>
-                      <td className="px-4 py-3 text-right">
-                        <Button
-                          variant="ghost"
-                          title="Delete"
-                          className="px-2 text-zinc-500 hover:text-rose-300"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            remove(p);
-                          }}
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
-                      </td>
-                    </tr>
-                  );
-                })}
+                        <Menu
+                          trigger={() => <IconButton icon={MoreHorizontal} label="Actions" />}
+                          items={[
+                            { label: "Open", icon: FileText, onClick: () => router.push(`/app/papers/${p.id}`) },
+                            {
+                              label: "Re-run ingest",
+                              icon: RotateCw,
+                              onClick: () => retry(p),
+                              disabled: p.status === "queued" || p.status === "processing",
+                            },
+                            "divider",
+                            { label: "Delete", icon: Trash2, onClick: () => remove(p), danger: true },
+                          ]}
+                        />
+                      </div>
+                    </td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>
         )}
-      </div>
+      </Card>
+
+      <AddPapersModal
+        open={adding}
+        onClose={() => setAdding(false)}
+        onAdded={(n) => {
+          setAdding(false);
+          toast.ok(`${n} paper${n === 1 ? "" : "s"} queued`);
+          setFilter("all");
+          load();
+        }}
+      />
+    </>
+  );
+}
+
+function Coverage({ c }: { c: NonNullable<PaperSummary["counts"]> }) {
+  const pct = c.claims ? Math.round((100 * c.verified_claims) / c.claims) : 0;
+  return (
+    <div className="flex items-center gap-4 text-[13px] tabular-nums text-ink-600">
+      <span className="flex items-center gap-1.5" title={`${c.verified_claims}/${c.claims} claims quote-verified`}>
+        <span className="relative h-1.5 w-10 overflow-hidden rounded-full bg-ink-100">
+          <span className="absolute inset-y-0 left-0 rounded-full bg-emerald-500" style={{ width: `${pct}%` }} />
+        </span>
+        {c.verified_claims}/{c.claims}
+      </span>
+      <span className="flex items-center gap-1" title="Equations">
+        <Sigma className="h-3.5 w-3.5 text-ink-400" />
+        {c.equations}
+      </span>
+      <span className="flex items-center gap-1" title="Results">
+        <Table2 className="h-3.5 w-3.5 text-ink-400" />
+        {c.results}
+      </span>
     </div>
+  );
+}
+
+function capitalize(s: string) {
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+function authorLine(a: string[]) {
+  if (!a?.length) return "";
+  return a.length > 3 ? `${a.slice(0, 3).join(", ")} +${a.length - 3}` : a.join(", ");
+}
+
+function AddPapersModal({ open, onClose, onAdded }: { open: boolean; onClose: () => void; onAdded: (n: number) => void }) {
+  const { wsId } = useWorkspace();
+  const [mode, setMode] = useState<"id" | "upload">("id");
+  const [text, setText] = useState("");
+  const [files, setFiles] = useState<File[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [drag, setDrag] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (open) {
+      setText("");
+      setFiles([]);
+      setErr(null);
+    }
+  }, [open]);
+
+  const sources = text
+    .split(/[\n,]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  async function submit() {
+    setBusy(true);
+    setErr(null);
+    let ok = 0;
+    const failures: string[] = [];
+    try {
+      if (mode === "id") {
+        for (const s of sources) {
+          try {
+            await api.addPaper(wsId, s);
+            ok++;
+          } catch (e) {
+            failures.push(`${s}: ${errMsg(e)}`);
+          }
+        }
+      } else {
+        for (const f of files) {
+          try {
+            await api.uploadPaper(wsId, f);
+            ok++;
+          } catch (e) {
+            failures.push(`${f.name}: ${errMsg(e)}`);
+          }
+        }
+      }
+      if (failures.length) setErr(failures.join("\n"));
+      else onAdded(ok);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function onDrop(e: DragEvent) {
+    e.preventDefault();
+    setDrag(false);
+    const pdfs = Array.from(e.dataTransfer.files).filter((f) => f.type === "application/pdf" || f.name.endsWith(".pdf"));
+    setFiles((x) => [...x, ...pdfs]);
+  }
+
+  const count = mode === "id" ? sources.length : files.length;
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title="Add papers"
+      width="max-w-xl"
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button onClick={submit} loading={busy} disabled={count === 0}>
+            {count > 1 ? `Add ${count} papers` : "Add paper"}
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-5">
+        <Segmented
+          value={mode}
+          onChange={setMode}
+          options={[
+            { key: "id", label: "Identifier or link" },
+            { key: "upload", label: "Upload PDF" },
+          ]}
+        />
+        {mode === "id" ? (
+          <Field label="arXiv IDs, DOIs or URLs" hint={sources.length > 0 && <span className="text-xs text-ink-500">{sources.length} detected</span>}>
+            <Textarea
+              rows={5}
+              autoFocus
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              placeholder={"1706.03762\n10.48550/arXiv.2010.11929\nhttps://openreview.net/forum?id=…"}
+              className="font-mono text-[13px]"
+            />
+          </Field>
+        ) : (
+          <div>
+            <div
+              onDragOver={(e) => {
+                e.preventDefault();
+                setDrag(true);
+              }}
+              onDragLeave={() => setDrag(false)}
+              onDrop={onDrop}
+              onClick={() => inputRef.current?.click()}
+              className={cx(
+                "flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed px-6 py-10 text-center transition-colors",
+                drag ? "border-brand-400 bg-brand-50" : "border-ink-200 bg-ink-50 hover:border-ink-300",
+              )}
+            >
+              <span className="flex h-11 w-11 items-center justify-center rounded-full bg-white text-brand-600 shadow-xs">
+                <UploadCloud className="h-5 w-5" />
+              </span>
+              <div className="mt-3 text-sm font-medium text-ink-900">
+                Drop PDFs or <span className="text-brand-600">browse</span>
+              </div>
+              <div className="mt-1 text-xs text-ink-500">Up to 25 MB each</div>
+              <input
+                ref={inputRef}
+                type="file"
+                accept="application/pdf"
+                multiple
+                className="hidden"
+                onChange={(e) => setFiles((x) => [...x, ...Array.from(e.target.files ?? [])])}
+              />
+            </div>
+            {files.length > 0 && (
+              <ul className="mt-3 divide-y divide-ink-100 rounded-xl border border-ink-200">
+                {files.map((f, i) => (
+                  <li key={i} className="flex items-center gap-3 px-3.5 py-2.5 text-sm">
+                    <FileUp className="h-4 w-4 text-ink-400" />
+                    <span className="min-w-0 flex-1 truncate text-ink-800">{f.name}</span>
+                    <span className="text-xs text-ink-500">{(f.size / 1024 / 1024).toFixed(1)} MB</span>
+                    <IconButton icon={Trash2} label="Remove" onClick={() => setFiles((x) => x.filter((_, j) => j !== i))} />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
+        {err && <Alert><pre className="whitespace-pre-wrap font-sans">{err}</pre></Alert>}
+      </div>
+    </Modal>
   );
 }

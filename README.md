@@ -6,7 +6,7 @@
 
 <a href="https://github.com/ShaikNagurShareef/ScholarGraph/releases/download/v0.2.0/ScholarGraph-demo.mp4"><img src="docs/demo-poster.png" alt="ScholarGraph product walkthrough (4 min)" width="100%"/></a>
 
-▶ **[Watch the 4-minute product walkthrough](https://github.com/ShaikNagurShareef/ScholarGraph/releases/download/v0.2.0/ScholarGraph-demo.mp4)** (1920×1200 MP4). It shows ingest, the annotated PDF, the research dossier, the analyzers, the knowledge graph, a cited research query, the agent audit trail and the admin console.
+▶ **[Watch the 4-minute product walkthrough](https://github.com/ShaikNagurShareef/ScholarGraph/releases/download/v0.2.0/ScholarGraph-demo.mp4)** (1920×1200 MP4, narrated). It shows ingest, the annotated PDF, the research dossier, the analyzers, the knowledge graph, a cited research query, the agent audit trail and the admin console.
 
 ## What it does
 

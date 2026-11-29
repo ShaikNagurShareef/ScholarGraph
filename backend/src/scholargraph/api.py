@@ -399,7 +399,7 @@ def reingest(paper_id: str, ctx=Depends(require("editor")), db: Session = Depend
 def list_jobs(ctx=Depends(require("viewer")), db: Session = Depends(get_db)):
     ws, _ = ctx
     js = db.scalars(select(Job).where(Job.workspace_id == ws.id).order_by(Job.created_at.desc()).limit(100)).all()
-    return [{"id": j.id, "kind": j.kind, "status": j.status, "error": (j.error or "").splitlines()[0][:500] or None,
+    return [{"id": j.id, "kind": j.kind, "status": j.status, "error": ((j.error or "").splitlines() or [""])[0][:500] or None,
              "progress": j.progress, "paper_id": j.paper_id, "attempts": j.attempts, "created_at": j.created_at}
             for j in js]
 

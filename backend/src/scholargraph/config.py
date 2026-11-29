@@ -19,8 +19,8 @@ class Settings(BaseSettings):
 
     # Models (Gemini by default; any role can be re-pointed)
     gemini_api_key: str = ""
-    sg_model_lead: str = "gemini-2.5-flash"
-    sg_model_fast: str = "gemini-2.5-flash-lite"
+    sg_model_lead: str = "gemini-3.8-flash"
+    sg_model_fast: str = "gemini-3.5-flash-lite"
     sg_embed_model: str = "gemini-embedding-001"
     sg_embed_dim: int = 768
     sg_llm_rpm: int = 10  # global request budget per minute (free tier friendly)

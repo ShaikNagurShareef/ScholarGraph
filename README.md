@@ -49,7 +49,7 @@ uv run sg litreview "efficient attention"
 |---|---|
 | `DATABASE_URL` | Postgres with pgvector |
 | `GEMINI_API_KEY` | Gemini API key |
-| `SG_MODEL_LEAD` / `SG_MODEL_FAST` | Model per role (default `gemini-2.5-flash` / `gemini-2.5-flash-lite`) |
+| `SG_MODEL_LEAD` / `SG_MODEL_FAST` | Model per role (default `gemini-3.8-flash` / `gemini-3.5-flash-lite`) |
 | `SG_LLM_RPM` | Global request budget per minute |
 | `JWT_SECRET`, `CORS_ORIGINS`, `CRON_SECRET` | Auth, allowed origins, worker trigger |
 | `GITHUB_TOKEN` | Optional, raises GitHub search limits |

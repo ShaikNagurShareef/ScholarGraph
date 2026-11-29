@@ -100,3 +100,9 @@ def test_agents_and_skills_load():
     assert {"lead", "librarian", "mathematician", "novelty", "reviewer", "repo_scout", "lit_reviewer",
             "builder"} <= set(agents)
     assert "review-neurips" in list_skills() and "math-audit" in list_skills()
+
+
+def test_clean_text_strips_nul():
+    from scholargraph.textutil import clean_text
+
+    assert clean_text("a\x00b\x07c\nd\te") == "abc\nd\te"

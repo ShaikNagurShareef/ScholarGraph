@@ -104,9 +104,17 @@ def parse_pdf(data: bytes, max_pages: int = 80) -> list[str]:
     import pymupdf
 
     doc = pymupdf.open(stream=data, filetype="pdf")
-    pages = [doc[i].get_text("text") for i in range(min(len(doc), max_pages))]
+    pages = [clean_text(doc[i].get_text("text")) for i in range(min(len(doc), max_pages))]
     doc.close()
     return pages
+
+
+_CTRL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
+
+
+def clean_text(s: str) -> str:
+    """Drop NUL and other control characters PDFs sometimes contain (Postgres rejects NUL in text)."""
+    return _CTRL.sub("", s or "")
 
 
 def html_to_text(html: str) -> str:
@@ -116,4 +124,4 @@ def html_to_text(html: str) -> str:
     t = re.sub(r"&nbsp;", " ", t)
     t = re.sub(r"&amp;", "&", t)
     t = re.sub(r"[ \t]+", " ", t)
-    return re.sub(r"\n\s*\n+", "\n\n", t).strip()
+    return clean_text(re.sub(r"\n\s*\n+", "\n\n", t).strip())

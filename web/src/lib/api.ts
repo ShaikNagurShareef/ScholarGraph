@@ -290,7 +290,16 @@ export async function rawFetch(path: string, init: RequestInit = {}): Promise<Re
   if (init.body && !(init.body instanceof FormData) && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
-  const res = await fetch(`${API_URL}${path}`, { ...init, headers });
+  const method = (init.method ?? "GET").toUpperCase();
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}${path}`, { ...init, headers });
+  } catch (e) {
+    // transient network failure (cold start / connection reset): retry idempotent reads once
+    if (method !== "GET" || init.signal?.aborted) throw e;
+    await new Promise((r) => setTimeout(r, 900));
+    res = await fetch(`${API_URL}${path}`, { ...init, headers });
+  }
   if (res.status === 401 && token) {
     handle401();
   }

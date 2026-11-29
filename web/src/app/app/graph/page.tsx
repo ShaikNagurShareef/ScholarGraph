@@ -147,15 +147,15 @@ export default function GraphPage() {
           name: "cose",
           animate: false,
           randomize: true,
-          nodeRepulsion: () => 9000,
-          idealEdgeLength: () => 70,
+          nodeRepulsion: () => 16000,
+          idealEdgeLength: () => 110,
           gravity: 0.35,
           numIter: 1500,
           padding: 48,
           fit: true,
         }).run();
-        if (cy.zoom() > 1.05) {
-          cy.zoom(1.05);
+        if (cy.zoom() > 1.3) {
+          cy.zoom(1.3);
           cy.center();
         }
       };

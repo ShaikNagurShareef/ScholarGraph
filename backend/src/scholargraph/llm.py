@@ -73,7 +73,7 @@ class GeminiProvider:
 
         s = get_settings()
         if not s.gemini_api_key:
-            raise RuntimeError("GEMINI_API_KEY is not configured")
+            raise ValueError("GEMINI_API_KEY is not configured on the server")
         self.client = genai.Client(api_key=s.gemini_api_key)
         self.s = s
         self.limiter = RateLimiter(s.sg_llm_rpm)

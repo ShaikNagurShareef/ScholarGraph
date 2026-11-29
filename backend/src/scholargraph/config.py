@@ -15,6 +15,7 @@ class Settings(BaseSettings):
     cors_origins: str = "*"  # comma-separated allow-list
     workers: int = 2  # in-process job workers
     run_worker: bool = True
+    cron_secret: str = ""  # authorizes POST /jobs/drain (scheduled serverless worker)
 
     # Models (Gemini by default; any role can be re-pointed)
     gemini_api_key: str = ""

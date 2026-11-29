@@ -6,6 +6,7 @@ import { api, ask, AskStep, Citation, errMsg, PaperSummary } from "@/lib/api";
 import { useWorkspace } from "@/components/WorkspaceContext";
 import Markdown from "@/components/Markdown";
 import { Button, cx, ErrorBox, inputCls, Spinner } from "@/components/ui";
+import { ArrowUp, ChevronDown, ChevronRight, MessageSquare, Square } from "lucide-react";
 
 interface Turn {
   id: number;
@@ -110,47 +111,31 @@ function AskInner() {
       <div className="flex-1 overflow-y-auto">
         <div className="mx-auto max-w-3xl space-y-8 px-4 py-6">
           {turns.length === 0 && (
-            <div className="pt-16 text-center">
-              <h2 className="text-xl font-semibold text-white">Ask your research graph</h2>
-              <p className="mt-2 text-sm text-zinc-400">
-                Answers are grounded in your papers, with citations to the exact passage.
-              </p>
-              <div className="mt-6 flex flex-wrap justify-center gap-2">
-                {[
-                  "What are the main approaches compared across these papers?",
-                  "Which claims are not supported by experimental results?",
-                  "Summarize the key equations and how they relate.",
-                ].map((s) => (
-                  <button
-                    key={s}
-                    onClick={() => setQuestion(s)}
-                    className="rounded-full bg-zinc-900 px-3 py-1.5 text-xs text-zinc-300 ring-1 ring-zinc-800 hover:ring-indigo-500/50"
-                  >
-                    {s}
-                  </button>
-                ))}
-              </div>
+            <div className="flex flex-col items-center pt-24 text-zinc-500">
+              <MessageSquare className="h-8 w-8" strokeWidth={1.5} />
             </div>
           )}
           {turns.map((t) => (
             <div key={t.id} className="space-y-3">
               <div className="flex justify-end">
-                <div className="max-w-[85%] rounded-lg rounded-br-sm bg-indigo-600 px-4 py-2 text-sm text-white">
+                <div className="max-w-[85%] rounded-lg bg-indigo-600 px-4 py-2 text-sm text-white">
                   {t.question}
-                  {t.paperTitle && <div className="mt-1 text-[11px] text-indigo-200">Scope: {t.paperTitle}</div>}
+                  {t.paperTitle && <div className="mt-1 truncate text-sm text-indigo-200">{t.paperTitle}</div>}
                 </div>
               </div>
               {(t.steps.length > 0 || t.pending) && <Trace steps={t.steps} pending={t.pending && !t.answer} />}
               {t.answer !== undefined && (
-                <div className="rounded-lg rounded-bl-sm border border-zinc-800 bg-zinc-900/60 px-5 py-4">
+                <div className="rounded-lg border border-zinc-800 bg-zinc-900/40 px-6 py-4">
                   <Markdown text={t.answer} citations={t.citations} />
                   {t.citations.length > 0 && (
-                    <div className="mt-4 border-t border-zinc-800 pt-3 text-xs text-zinc-500">
-                      Sources:{" "}
+                    <div className="mt-4 flex flex-wrap gap-2 border-t border-zinc-800 pt-4 text-sm">
                       {Array.from(new Map(t.citations.map((c) => [c.paper_id, c.paper_title])).entries()).map(
-                        ([pid, title], i) => (
-                          <a key={pid} href={`/app/papers/${pid}`} className="text-indigo-400 hover:text-indigo-300">
-                            {i > 0 ? " · " : ""}
+                        ([pid, title]) => (
+                          <a
+                            key={pid}
+                            href={`/app/papers/${pid}`}
+                            className="max-w-xs truncate rounded-lg border border-zinc-800 px-2 py-1 text-zinc-300 hover:border-zinc-700 hover:text-white"
+                          >
                             {title}
                           </a>
                         ),
@@ -170,19 +155,19 @@ function AskInner() {
         <div className="mx-auto flex max-w-3xl items-end gap-2">
           <textarea
             rows={2}
-            className={cx(inputCls, "resize-none")}
-            placeholder="Ask a question... (Enter to send, Shift+Enter for newline)"
+            className={cx(inputCls, "h-auto resize-none py-2")}
+            placeholder="Ask a question"
             value={question}
             onChange={(e) => setQuestion(e.target.value)}
             onKeyDown={onKey}
           />
           {busy ? (
-            <Button type="button" variant="secondary" onClick={() => abortRef.current?.abort()}>
-              Stop
+            <Button type="button" variant="secondary" title="Stop" onClick={() => abortRef.current?.abort()}>
+              <Square className="h-4 w-4" />
             </Button>
           ) : (
-            <Button type="submit" disabled={!question.trim()}>
-              Send
+            <Button type="submit" title="Send" disabled={!question.trim()}>
+              <ArrowUp className="h-4 w-4" />
             </Button>
           )}
         </div>
@@ -195,13 +180,13 @@ function Trace({ steps, pending }: { steps: AskStep[]; pending: boolean }) {
   const [open, setOpen] = useState(false);
   const last = steps[steps.length - 1];
   return (
-    <div className="rounded-lg border border-zinc-800 bg-zinc-950 text-xs">
+    <div className="rounded-lg border border-zinc-800 text-sm">
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
         className="flex w-full items-center gap-2 px-3 py-2 text-left text-zinc-400 hover:text-zinc-200"
       >
-        {pending ? <Spinner className="h-3 w-3" /> : <span className="text-zinc-600">{open ? "▾" : "▸"}</span>}
+        {pending ? <Spinner className="h-3 w-3" /> : open ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
         <span className="font-medium">Agent trace</span>
         <span className="text-zinc-600">
           {steps.length} step{steps.length === 1 ? "" : "s"}
@@ -214,7 +199,7 @@ function Trace({ steps, pending }: { steps: AskStep[]; pending: boolean }) {
             <li key={i} className="flex gap-2">
               <span
                 className={cx(
-                  "shrink-0 rounded px-1.5 py-0.5 font-mono text-[10px]",
+                  "shrink-0 rounded px-2 py-0.5 font-mono text-xs",
                   s.type === "tool_call"
                     ? "bg-indigo-500/15 text-indigo-300"
                     : s.type === "tool_result"

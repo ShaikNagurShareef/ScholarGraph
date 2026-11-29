@@ -15,7 +15,7 @@ export function Button({
   const v: Record<Variant, string> = {
     primary: "bg-indigo-600 text-white hover:bg-indigo-500 disabled:bg-indigo-600/50",
     secondary:
-      "bg-zinc-800 text-zinc-100 ring-1 ring-inset ring-zinc-700 hover:bg-zinc-700 disabled:opacity-50",
+      "border border-zinc-800 bg-zinc-900 text-zinc-100 hover:bg-zinc-800 disabled:opacity-50",
     ghost: "text-zinc-300 hover:bg-zinc-800 hover:text-white disabled:opacity-50",
     danger: "bg-rose-600/90 text-white hover:bg-rose-500 disabled:opacity-50",
   };
@@ -23,7 +23,7 @@ export function Button({
     <button
       {...props}
       className={cx(
-        "inline-flex items-center justify-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium transition-colors disabled:cursor-not-allowed",
+        "inline-flex h-9 items-center justify-center gap-2 rounded-lg px-3 text-sm font-medium transition-colors disabled:cursor-not-allowed",
         v[variant],
         className,
       )}
@@ -32,11 +32,11 @@ export function Button({
 }
 
 export const inputCls =
-  "w-full rounded-md bg-zinc-900 px-3 py-2 text-sm text-zinc-100 ring-1 ring-inset ring-zinc-700 placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-indigo-500";
+  "h-9 w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 text-sm text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-indigo-500";
 
 export function Card({ children, className, id }: { children: ReactNode; className?: string; id?: string }) {
   return (
-    <div id={id} className={cx("rounded-lg border border-zinc-800 bg-zinc-900/60 p-5", className)}>
+    <div id={id} className={cx("rounded-lg border border-zinc-800 bg-zinc-900/40 p-6", className)}>
       {children}
     </div>
   );
@@ -93,14 +93,27 @@ export function Spinner({ className }: { className?: string }) {
 export function ErrorBox({ message }: { message: string | null | undefined }) {
   if (!message) return null;
   return (
-    <div className="rounded-md border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-sm text-rose-300">{message}</div>
+    <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-sm text-rose-300">{message}</div>
   );
 }
 
-export function Empty({ children }: { children: ReactNode }) {
+export function Empty({ children, action }: { children: ReactNode; action?: ReactNode }) {
   return (
-    <div className="rounded-lg border border-dashed border-zinc-800 p-8 text-center text-sm text-zinc-500">
+    <div className="flex flex-col items-center gap-4 rounded-lg border border-dashed border-zinc-800 p-12 text-center text-sm text-zinc-400">
       {children}
+      {action}
+    </div>
+  );
+}
+
+export function StatTile({ label, value, icon }: { label: string; value: ReactNode; icon?: ReactNode }) {
+  return (
+    <div className="rounded-lg border border-zinc-800 bg-zinc-900/40 p-4">
+      <div className="flex items-center justify-between text-sm text-zinc-400">
+        {label}
+        {icon && <span className="text-zinc-500">{icon}</span>}
+      </div>
+      <div className="mt-2 text-2xl font-semibold tabular-nums text-white">{value}</div>
     </div>
   );
 }
@@ -128,10 +141,10 @@ export function CopyButton({ text, label = "Copy" }: { text: string; label?: str
 
 export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: ReactNode; actions?: ReactNode }) {
   return (
-    <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+    <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight text-white">{title}</h1>
-        {subtitle && <p className="mt-1 text-sm text-zinc-400">{subtitle}</p>}
+        {subtitle && <div className="mt-1 text-sm text-zinc-400">{subtitle}</div>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>

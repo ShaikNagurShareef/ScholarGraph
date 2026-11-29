@@ -78,7 +78,7 @@ export default function AuthForm({ mode }: { mode: "login" | "signup" }) {
           <Button type="submit" disabled={busy} className="w-full py-2">
             {busy ? "Please wait..." : mode === "login" ? "Log in" : "Sign up"}
           </Button>
-          <p className="text-center text-xs text-zinc-400">
+          <p className="text-center text-sm text-zinc-400">
             {mode === "login" ? (
               <>
                 No account?{" "}
@@ -104,7 +104,7 @@ export default function AuthForm({ mode }: { mode: "login" | "signup" }) {
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <label className="block">
-      <span className="mb-1 block text-xs font-medium text-zinc-400">{label}</span>
+      <span className="mb-1 block text-sm font-medium text-zinc-400">{label}</span>
       {children}
     </label>
   );

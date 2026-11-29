@@ -49,34 +49,19 @@ export default function SettingsPage() {
   const org = me.orgs.find((o) => o.id === ws?.org_id);
   const keyPlaceholder = created?.key ?? "sg_your_api_key";
 
-  const mcpSnippet = JSON.stringify(
-    {
-      mcpServers: {
-        scholargraph: {
-          url: `${API_URL}/mcp`,
-          headers: { Authorization: `Bearer ${keyPlaceholder}` },
-        },
-      },
-    },
-    null,
-    2,
-  );
-  const curlSnippet = `export SG_API=${API_URL}
-export SG_KEY=${keyPlaceholder}
-export SG_WS=${wsId}
+  const cliSnippet = `export SG_API_URL=${API_URL}
+export SG_API_KEY=${keyPlaceholder}
+export SG_WORKSPACE=${wsId}
 
-# add a paper
-curl -X POST "$SG_API/workspaces/$SG_WS/papers" \\
-  -H "Authorization: Bearer $SG_KEY" -H "Content-Type: application/json" \\
-  -d '{"source":"1706.03762"}'
+sg ask "What is multi-head attention?"
 
-# ask a question (SSE stream)
-curl -N -X POST "$SG_API/workspaces/$SG_WS/ask" \\
-  -H "Authorization: Bearer $SG_KEY" -H "Content-Type: application/json" \\
-  -d '{"question":"What is multi-head attention?"}'`;
+curl -X POST "$SG_API_URL/workspaces/$SG_WORKSPACE/papers" \\
+  -H "Authorization: Bearer $SG_API_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{"source":"1706.03762"}'`;
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6 p-6">
+    <div className="mx-auto max-w-4xl space-y-6 px-6 py-8">
       <PageHeader title="Settings" />
       <ErrorBox message={error} />
 
@@ -86,11 +71,11 @@ curl -N -X POST "$SG_API/workspaces/$SG_WS/ask" \\
           <dt className="text-zinc-500">Name</dt>
           <dd className="text-zinc-200">{ws?.name}</dd>
           <dt className="text-zinc-500">Workspace ID</dt>
-          <dd className="font-mono text-xs text-zinc-300">{wsId}</dd>
+          <dd className="font-mono text-sm text-zinc-300">{wsId}</dd>
           <dt className="text-zinc-500">Organization</dt>
           <dd className="text-zinc-200">
             {org?.name ?? ws?.org_id}
-            {org?.role && <span className="ml-2 text-xs text-zinc-500">({org.role})</span>}
+            {org?.role && <span className="ml-2 text-sm text-zinc-500">({org.role})</span>}
           </dd>
           {ws?.paper_count != null && (
             <>
@@ -99,17 +84,16 @@ curl -N -X POST "$SG_API/workspaces/$SG_WS/ask" \\
             </>
           )}
           <dt className="text-zinc-500">API URL</dt>
-          <dd className="font-mono text-xs text-zinc-300">{API_URL}</dd>
+          <dd className="font-mono text-sm text-zinc-300">{API_URL}</dd>
         </dl>
       </Card>
 
       <Card>
         <h2 className="text-sm font-semibold text-white">API keys</h2>
-        <p className="mt-1 text-xs text-zinc-500">Keys are scoped to this workspace and used by the CLI and MCP server.</p>
         <form onSubmit={create} className="mt-4 flex gap-2">
           <input
             className={inputCls}
-            placeholder="Key name, e.g. laptop-cli"
+            placeholder="Key name"
             value={name}
             onChange={(e) => setName(e.target.value)}
           />
@@ -119,11 +103,8 @@ curl -N -X POST "$SG_API/workspaces/$SG_WS/ask" \\
         </form>
         {created && (
           <div className="mt-4 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-4">
-            <p className="text-xs text-emerald-200">
-              Copy this key now. It will not be shown again.
-            </p>
-            <div className="mt-2 flex items-center gap-2">
-              <code className="flex-1 overflow-x-auto rounded bg-zinc-950 px-3 py-2 font-mono text-xs text-emerald-200">
+            <div className="flex items-center gap-2">
+              <code className="flex-1 overflow-x-auto rounded bg-zinc-950 px-3 py-2 font-mono text-sm text-emerald-200">
                 {created.key}
               </code>
               <CopyButton text={created.key} />
@@ -132,22 +113,22 @@ curl -N -X POST "$SG_API/workspaces/$SG_WS/ask" \\
         )}
         <div className="mt-4">
           {keys === null ? null : keys.length === 0 ? (
-            <Empty>No API keys yet.</Empty>
+            <Empty>No API keys</Empty>
           ) : (
             <table className="w-full text-left text-sm">
-              <thead className="text-xs uppercase tracking-wider text-zinc-500">
+              <thead className="border-b border-zinc-800 text-sm text-zinc-500">
                 <tr>
-                  <th className="py-2 font-medium">Name</th>
-                  <th className="py-2 font-medium">Prefix</th>
-                  <th className="py-2 font-medium">Created</th>
+                  <th className="py-2 font-normal">Name</th>
+                  <th className="py-2 font-normal">Prefix</th>
+                  <th className="py-2 font-normal">Created</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-800">
                 {keys.map((k) => (
                   <tr key={k.id}>
                     <td className="py-2 text-zinc-200">{k.name}</td>
-                    <td className="py-2 font-mono text-xs text-zinc-400">{k.prefix}...</td>
-                    <td className="py-2 text-xs text-zinc-500">{fmtDate(k.created_at)}</td>
+                    <td className="py-2 font-mono text-sm text-zinc-400">{k.prefix}...</td>
+                    <td className="py-2 text-sm text-zinc-500">{fmtDate(k.created_at)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -157,11 +138,8 @@ curl -N -X POST "$SG_API/workspaces/$SG_WS/ask" \\
       </Card>
 
       <Card>
-        <h2 className="text-sm font-semibold text-white">MCP &amp; CLI usage</h2>
-        <p className="mt-1 text-xs text-zinc-500">Connect an MCP client (e.g. Claude Code or Claude Desktop) to this workspace:</p>
-        <Snippet text={mcpSnippet} />
-        <p className="mt-4 text-xs text-zinc-500">Or call the REST API directly:</p>
-        <Snippet text={curlSnippet} />
+        <h2 className="text-sm font-semibold text-white">CLI</h2>
+        <Snippet text={cliSnippet} />
       </Card>
     </div>
   );
@@ -169,8 +147,8 @@ curl -N -X POST "$SG_API/workspaces/$SG_WS/ask" \\
 
 function Snippet({ text }: { text: string }) {
   return (
-    <div className="relative mt-2">
-      <pre className="overflow-x-auto rounded-lg bg-zinc-950 p-4 pr-20 font-mono text-xs text-zinc-300 ring-1 ring-zinc-800">
+    <div className="relative mt-4">
+      <pre className="overflow-x-auto rounded-lg bg-zinc-950 p-4 pr-24 font-mono text-sm text-zinc-300 ring-1 ring-zinc-800">
         {text}
       </pre>
       <div className="absolute right-2 top-2">

@@ -56,12 +56,12 @@ function CitationPill({ marker, citation }: { marker: string; citation?: Citatio
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="mx-0.5 rounded-full bg-indigo-500/20 px-1.5 py-0 text-[11px] font-semibold text-indigo-300 ring-1 ring-inset ring-indigo-500/40 hover:bg-indigo-500/30"
+        className="mx-0.5 rounded-full bg-indigo-500/20 px-1.5 py-0 text-xs font-semibold text-indigo-300 ring-1 ring-inset ring-indigo-500/40 hover:bg-indigo-500/30"
       >
         {marker}
       </button>
       {open && (
-        <span className="absolute left-0 top-full z-30 mt-1 block w-80 rounded-lg border border-zinc-700 bg-zinc-900 p-3 text-left text-xs shadow-xl">
+        <span className="absolute left-0 top-full z-30 mt-1 block w-80 rounded-lg border border-zinc-800 bg-zinc-950 p-4 text-left text-sm shadow-lg">
           {citation ? (
             <>
               <span className="block font-semibold text-zinc-100">{citation.paper_title}</span>

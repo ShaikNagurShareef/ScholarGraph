@@ -263,6 +263,34 @@ const json = (method: string, body?: unknown): RequestInit => ({
 
 const ws = (wsId: string) => `/workspaces/${encodeURIComponent(wsId)}`;
 
+// ---------- job worker nudge (serverless backend) ----------
+let drainInFlight = false;
+
+/** Fire-and-forget POST /jobs/drain; at most one outstanding request per tab. */
+export function drainJobs(wsId: string): void {
+  if (drainInFlight || typeof window === "undefined") return;
+  drainInFlight = true;
+  const headers: Record<string, string> = {};
+  const token = getToken();
+  if (token) headers.Authorization = `Bearer ${token}`;
+  try {
+    fetch(`${API_URL}${ws(wsId)}/jobs/drain`, { method: "POST", headers, keepalive: true })
+      .catch(() => undefined)
+      .finally(() => {
+        drainInFlight = false;
+      });
+  } catch {
+    drainInFlight = false;
+  }
+}
+
+function withDrain<T>(wsId: string, p: Promise<T>): Promise<T> {
+  return p.then((r) => {
+    drainJobs(wsId);
+    return r;
+  });
+}
+
 // ---------- endpoints ----------
 export const api = {
   healthz: () => req<{ status: string }>("/healthz"),
@@ -281,11 +309,11 @@ export const api = {
 
   papers: (w: string) => req<PaperSummary[]>(`${ws(w)}/papers`),
   addPaper: (w: string, source: string) =>
-    req<{ paper_id: string; job_id: string }>(`${ws(w)}/papers`, json("POST", { source })),
+    withDrain(w, req<{ paper_id: string; job_id: string }>(`${ws(w)}/papers`, json("POST", { source }))),
   uploadPaper: (w: string, file: File) => {
     const fd = new FormData();
     fd.append("file", file);
-    return req<{ paper_id: string; job_id: string }>(`${ws(w)}/papers/upload`, { method: "POST", body: fd });
+    return withDrain(w, req<{ paper_id: string; job_id: string }>(`${ws(w)}/papers/upload`, { method: "POST", body: fd }));
   },
   paper: (w: string, pid: string) => req<PaperDetail>(`${ws(w)}/papers/${encodeURIComponent(pid)}`),
   deletePaper: (w: string, pid: string) => req<void>(`${ws(w)}/papers/${encodeURIComponent(pid)}`, { method: "DELETE" }),
@@ -313,7 +341,7 @@ export const api = {
   },
 
   createAnalysis: (w: string, b: { kind: AnalysisKind; paper_id?: string; options?: AnalysisOptions }) =>
-    req<{ analysis_id: string; job_id: string }>(`${ws(w)}/analyses`, json("POST", { options: {}, ...b })),
+    withDrain(w, req<{ analysis_id: string; job_id: string }>(`${ws(w)}/analyses`, json("POST", { options: {}, ...b }))),
   analyses: (w: string) => req<AnalysisSummary[]>(`${ws(w)}/analyses`),
   analysis: (w: string, id: string) => req<AnalysisDetail>(`${ws(w)}/analyses/${encodeURIComponent(id)}`),
 };

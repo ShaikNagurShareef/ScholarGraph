@@ -11,7 +11,7 @@ import uuid
 from collections import defaultdict, deque
 from contextlib import asynccontextmanager
 
-from fastapi import Depends, FastAPI, File, HTTPException, Request, UploadFile
+from fastapi import Depends, FastAPI, File, Header, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, EmailStr
@@ -51,7 +51,7 @@ from .db import (
 )
 from .harness import tools as _tools  # noqa: F401  (registers tools)
 from .harness.core import REGISTRY, cite_check, finalize_citations, new_context, run_agent
-from .jobs import enqueue_analysis, enqueue_ingest, start_workers
+from .jobs import drain, enqueue_analysis, enqueue_ingest, start_workers
 
 
 class JsonFormatter(logging.Formatter):
@@ -402,6 +402,20 @@ def list_jobs(ctx=Depends(require("viewer")), db: Session = Depends(get_db)):
     return [{"id": j.id, "kind": j.kind, "status": j.status, "error": (j.error or "").splitlines()[0][:500] or None,
              "progress": j.progress, "paper_id": j.paper_id, "attempts": j.attempts, "created_at": j.created_at}
             for j in js]
+
+
+@app.post("/workspaces/{workspace_id}/jobs/drain")
+def drain_workspace(ctx=Depends(require("viewer"))):
+    ws, _ = ctx
+    return {"processed": drain(ws.id)}
+
+
+@app.post("/jobs/drain")
+def drain_all(x_cron_secret: str | None = Header(None)):
+    secret = get_settings().cron_secret
+    if not secret or x_cron_secret != secret:
+        raise HTTPException(403, "forbidden")
+    return {"processed": drain(None)}
 
 
 # ---------------------------------------------------------------- graph

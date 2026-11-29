@@ -2,9 +2,10 @@
 
 import { useRouter } from "next/navigation";
 import { DragEvent, FormEvent, useCallback, useEffect, useRef, useState } from "react";
-import { api, errMsg, Job, PaperSummary } from "@/lib/api";
+import { api, drainJobs, errMsg, Job, PaperSummary } from "@/lib/api";
 import { useWorkspace } from "@/components/WorkspaceContext";
-import { Button, cx, Empty, ErrorBox, fmtDate, inputCls, PageHeader, Spinner, StatusBadge } from "@/components/ui";
+import { Button, cx, Empty, ErrorBox, fmtDate, inputCls, PageHeader, Spinner, StatTile, StatusBadge } from "@/components/ui";
+import { FileText, Lightbulb, Quote, Sigma, Trash2, Upload } from "lucide-react";
 
 export default function LibraryPage() {
   const { wsId } = useWorkspace();
@@ -15,6 +16,7 @@ export default function LibraryPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [drag, setDrag] = useState(false);
+  const [counts, setCounts] = useState<Record<string, number> | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const load = useCallback(async () => {
@@ -22,6 +24,7 @@ export default function LibraryPage() {
       const [p, j] = await Promise.all([api.papers(wsId), api.jobs(wsId).catch(() => [] as Job[])]);
       setPapers(p);
       setJobs(j);
+      if (p.some((x) => x.status === "queued") || j.some((x) => x.status === "queued")) drainJobs(wsId);
     } catch (e) {
       setError(errMsg(e));
     }
@@ -88,21 +91,39 @@ export default function LibraryPage() {
 
   const jobFor = (pid: string) =>
     jobs.find((j) => j.paper_id === pid && (j.status === "queued" || j.status === "running"));
+  const readyCount = (papers ?? []).filter((p) => p.status === "ready").length;
+  useEffect(() => {
+    api
+      .graph(wsId, ["paper", "concept", "claim", "equation"])
+      .then((g) => {
+        const c: Record<string, number> = {};
+        for (const n of g.elements.nodes) c[n.data.type] = (c[n.data.type] ?? 0) + 1;
+        setCounts(c);
+      })
+      .catch(() => setCounts(null));
+  }, [wsId, readyCount]);
+
   const failedJobs = jobs.filter((j) => j.status === "failed").slice(0, 3);
 
   return (
-    <div className="mx-auto max-w-6xl p-6">
+    <div className="mx-auto max-w-6xl px-6 py-8">
       <PageHeader
         title="Library"
-        subtitle={papers ? `${papers.length} paper${papers.length === 1 ? "" : "s"}` : "Loading..."}
-        actions={active ? <span className="flex items-center gap-2 text-xs text-zinc-400"><Spinner /> Processing</span> : null}
+        actions={active ? <span className="flex items-center gap-2 text-sm text-zinc-400"><Spinner /> Processing</span> : null}
       />
+
+      <div className="mb-8 grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <StatTile label="Papers" value={papers?.length ?? "–"} icon={<FileText className="h-4 w-4" />} />
+        <StatTile label="Concepts" value={counts?.concept ?? "–"} icon={<Lightbulb className="h-4 w-4" />} />
+        <StatTile label="Claims" value={counts?.claim ?? "–"} icon={<Quote className="h-4 w-4" />} />
+        <StatTile label="Equations" value={counts?.equation ?? "–"} icon={<Sigma className="h-4 w-4" />} />
+      </div>
 
       <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
         <form onSubmit={add} className="flex gap-2">
           <input
             className={inputCls}
-            placeholder="arXiv ID / URL / DOI  (e.g. 1706.03762)"
+            placeholder="arXiv ID / URL / DOI"
             value={source}
             onChange={(e) => setSource(e.target.value)}
           />
@@ -127,7 +148,13 @@ export default function LibraryPage() {
             drag ? "border-indigo-400 bg-indigo-500/10 text-indigo-200" : "border-zinc-700 text-zinc-400 hover:border-zinc-500",
           )}
         >
-          {busy ? <Spinner /> : "Drop PDF here or click to upload"}
+          {busy ? (
+            <Spinner />
+          ) : (
+            <>
+              <Upload className="h-4 w-4" /> Upload PDF
+            </>
+          )}
           <input
             ref={fileRef}
             type="file"
@@ -155,17 +182,17 @@ export default function LibraryPage() {
             <Spinner className="h-6 w-6" />
           </div>
         ) : papers.length === 0 ? (
-          <Empty>No papers yet. Add an arXiv ID, DOI or URL above, or drop a PDF.</Empty>
+          <Empty>No papers yet</Empty>
         ) : (
           <div className="overflow-x-auto rounded-lg border border-zinc-800">
             <table className="w-full text-left text-sm">
-              <thead className="bg-zinc-900/80 text-xs uppercase tracking-wider text-zinc-500">
+              <thead className="border-b border-zinc-800 text-sm text-zinc-500">
                 <tr>
-                  <th className="px-4 py-3 font-medium">Title</th>
-                  <th className="px-4 py-3 font-medium">Year</th>
-                  <th className="px-4 py-3 font-medium">Venue</th>
-                  <th className="px-4 py-3 font-medium">Status</th>
-                  <th className="px-4 py-3 font-medium">Added</th>
+                  <th className="px-4 py-3 font-normal">Title</th>
+                  <th className="px-4 py-3 font-normal">Year</th>
+                  <th className="px-4 py-3 font-normal">Venue</th>
+                  <th className="px-4 py-3 font-normal">Status</th>
+                  <th className="px-4 py-3 font-normal">Added</th>
                   <th className="px-4 py-3" />
                 </tr>
               </thead>
@@ -176,15 +203,14 @@ export default function LibraryPage() {
                     <tr
                       key={p.id}
                       onClick={() => router.push(`/app/papers/${p.id}`)}
-                      className="cursor-pointer bg-zinc-950 hover:bg-zinc-900"
+                      className="cursor-pointer hover:bg-zinc-900/60"
                     >
                       <td className="max-w-xl px-4 py-3">
                         <div className="font-medium text-zinc-100">{p.title || p.arxiv_id || p.doi || "Untitled"}</div>
-                        <div className="truncate text-xs text-zinc-500">
+                        <div className="truncate text-sm text-zinc-500">
                           {p.authors?.slice(0, 4).join(", ")}
                           {p.authors && p.authors.length > 4 ? " et al." : ""}
                         </div>
-                        {p.tldr && <div className="mt-1 line-clamp-2 text-xs text-zinc-400">{p.tldr}</div>}
                       </td>
                       <td className="px-4 py-3 text-zinc-300">{p.year ?? ""}</td>
                       <td className="px-4 py-3 text-zinc-300">{p.venue ?? ""}</td>
@@ -199,17 +225,18 @@ export default function LibraryPage() {
                           </div>
                         )}
                       </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-xs text-zinc-500">{fmtDate(p.created_at)}</td>
+                      <td className="whitespace-nowrap px-4 py-3 text-sm text-zinc-500">{fmtDate(p.created_at)}</td>
                       <td className="px-4 py-3 text-right">
                         <Button
                           variant="ghost"
-                          className="text-xs text-zinc-500 hover:text-rose-300"
+                          title="Delete"
+                          className="px-2 text-zinc-500 hover:text-rose-300"
                           onClick={(e) => {
                             e.stopPropagation();
                             remove(p);
                           }}
                         >
-                          Delete
+                          <Trash2 className="h-4 w-4" />
                         </Button>
                       </td>
                     </tr>

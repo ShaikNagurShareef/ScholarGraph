@@ -1,0 +1,13 @@
+name: Job worker
+# Serverless worker heartbeat: drains queued ingest/analysis jobs every 10 minutes.
+on:
+  schedule: [{ cron: "*/10 * * * *" }]
+  workflow_dispatch:
+jobs:
+  drain:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - run: |
+          curl -sS -m 300 -X POST https://scholargraph-api.vercel.app/jobs/drain \
+            -H "X-Cron-Secret: ${{ secrets.CRON_SECRET }}" || true

@@ -55,12 +55,13 @@ def enqueue_analysis(db: Session, workspace_id: str, kind: str, paper_id: str | 
     return a.id, j.id
 
 
-def claim_job(db: Session) -> Job | None:
-    row = db.execute(text("""
+def claim_job(db: Session, workspace_id: str | None = None) -> Job | None:
+    flt = "AND workspace_id = :ws" if workspace_id else ""
+    row = db.execute(text(f"""
         UPDATE jobs SET status='running', attempts=attempts+1, updated_at=now()
-        WHERE id = (SELECT id FROM jobs WHERE status='queued' AND run_after <= now()
+        WHERE id = (SELECT id FROM jobs WHERE status='queued' AND run_after <= now() {flt}
                     ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 1)
-        RETURNING id""")).scalar()
+        RETURNING id"""), {"ws": workspace_id}).scalar()
     db.commit()
     return db.get(Job, row) if row else None
 
@@ -127,6 +128,32 @@ def _fail(job: Job, err: str) -> None:
         db.commit()
 
 
+def execute(job: Job) -> None:
+    try:
+        run_job(job)
+        with new_session() as db:
+            db.execute(update(Job).where(Job.id == job.id).values(status="done", error=None))
+            db.commit()
+    except Exception as e:  # noqa: BLE001
+        log.exception("job %s failed", job.id)
+        _fail(job, f"ValueError: {e}" if isinstance(e, ValueError)
+              else f"{type(e).__name__}: {e}\n{traceback.format_exc()[-2000:]}")
+
+
+def drain(workspace_id: str | None = None, budget_s: float = 240.0) -> int:
+    """Serverless worker: process queued jobs until the time budget is spent. Safe to call concurrently."""
+    recover_stale(10)
+    t0, n = time.time(), 0
+    while time.time() - t0 < budget_s:
+        with new_session() as db:
+            job = claim_job(db, workspace_id)
+        if job is None:
+            break
+        execute(job)
+        n += 1
+    return n
+
+
 def worker_loop(stop: threading.Event, idle: float = 2.0) -> None:
     log.info("worker started")
     while not stop.is_set():
@@ -137,15 +164,7 @@ def worker_loop(stop: threading.Event, idle: float = 2.0) -> None:
                 stop.wait(idle)
                 continue
             log.info("running job %s (%s)", job.id, job.kind)
-            try:
-                run_job(job)
-                with new_session() as db:
-                    db.execute(update(Job).where(Job.id == job.id).values(status="done", error=None))
-                    db.commit()
-            except Exception as e:  # noqa: BLE001
-                log.exception("job %s failed", job.id)
-                _fail(job, f"{type(e).__name__}: {e}\n{traceback.format_exc()[-2000:]}".strip()
-                      if not isinstance(e, ValueError) else f"ValueError: {e}")
+            execute(job)
         except Exception:  # noqa: BLE001
             log.exception("worker loop error")
             time.sleep(5)

@@ -173,6 +173,29 @@ function AskInner() {
   );
 }
 
+const TOOL_LABEL: Record<string, string> = {
+  search_chunks: "Searching the corpus",
+  graph_query: "Querying the knowledge graph",
+  get_paper: "Reading paper details",
+  get_claims: "Reviewing claims",
+  get_equations: "Inspecting equations",
+  results_matrix: "Comparing reported results",
+  search_literature: "Searching external literature",
+  delegate: "Delegating to a specialist agent",
+  get_analysis: "Reading stored analyses",
+  load_skill: "Loading a skill playbook",
+  list_papers: "Listing papers",
+  cite_check: "Verifying citations",
+};
+
+function stepLabel(s?: AskStep) {
+  if (!s) return "Planning";
+  if (s.name === "cite_check") return "Verifying citations";
+  if (s.type === "status") return s.summary && !s.summary.trim().startsWith("[") && !s.summary.trim().startsWith("{") ? s.summary : "Thinking";
+  const base = TOOL_LABEL[s.name] ?? `Running ${s.name.replace(/_/g, " ")}`;
+  return s.type === "tool_result" ? `${base} — done` : base;
+}
+
 function BriefView({ b, papers }: { b: Brief; papers: PaperSummary[] }) {
   const [traceOpen, setTraceOpen] = useState(false);
   const scope = papers.find((p) => p.id === b.paperId)?.title;
@@ -199,7 +222,7 @@ function BriefView({ b, papers }: { b: Brief; papers: PaperSummary[] }) {
             <Card className="!p-6">
               <div className="flex items-center gap-3 text-sm text-ink-600">
                 <Spinner />
-                {b.steps.at(-1)?.summary ? <span className="truncate">{b.steps.at(-1)!.summary}</span> : "Planning"}
+                <span className="truncate">{stepLabel(b.steps.at(-1))}</span>
               </div>
               <div className="mt-5 space-y-2.5">
                 <div className="skeleton h-3 w-11/12" />

@@ -1,0 +1,201 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1110" viewBox="0 0 1600 1110" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
+<defs>
+  <filter id="sh" x="-5%" y="-10%" width="110%" height="130%"><feDropShadow dx="0" dy="1" stdDeviation="1.2" flood-color="#101828" flood-opacity="0.07"/></filter>
+  <marker id="ag" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#98A2B3"/></marker>
+  <marker id="ab" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2447D6"/></marker>
+</defs>
+<rect width="1600" height="1110" rx="20" fill="#FFFFFF"/>
+<rect x="0.5" y="0.5" width="1599" height="1109" rx="20" fill="none" stroke="#E4E7EC"/>
+<text x="32" y="50" font-size="24" font-weight="700" fill="#101828" letter-spacing="-0.3">ScholarGraph · Agentic architecture</text><text x="32" y="74" font-size="14" fill="#475467">How a research query is planned, executed with typed tools, delegated, verified and audited</text><text x="32" y="116" font-size="11" font-weight="700" fill="#2447D6" text-anchor="start" letter-spacing="0.6">REQUEST</text>
+<rect x="32" y="128" width="268" height="58" rx="10" fill="#FFFFFF" stroke="#C7D4FB" stroke-width="1.2" filter="url(#sh)"/>
+<rect x="33" y="140" width="3.5" height="34" rx="1.75" fill="#2447D6"/>
+<text x="50" y="153.0" font-size="14" font-weight="650" fill="#101828" text-anchor="start">Researcher question</text>
+<text x="50" y="172.0" font-size="12" font-weight="400" fill="#475467" text-anchor="start">optional paper scope</text>
+<path d="M166,186 L166,210" fill="none" stroke="#2447D6" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#ab)"/>
+<rect x="32" y="212" width="268" height="70" rx="10" fill="#FFFFFF" stroke="#C7D4FB" stroke-width="1.2" filter="url(#sh)"/>
+<rect x="33" y="224" width="3.5" height="46" rx="1.75" fill="#2447D6"/>
+<text x="50" y="235.0" font-size="14" font-weight="650" fill="#101828" text-anchor="start">POST /ask</text>
+<text x="50" y="254.0" font-size="12" font-weight="400" fill="#475467" text-anchor="start">authenticated · rate-limited</text>
+<text x="50" y="270.0" font-size="12" font-weight="400" fill="#475467" text-anchor="start">audited · SSE stream</text>
+<path d="M166,282 L166,306" fill="none" stroke="#2447D6" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#ab)"/>
+<rect x="32" y="308" width="268" height="104" rx="10" fill="#FFFFFF" stroke="#DDD6FE" stroke-width="1.2" filter="url(#sh)"/>
+<rect x="33" y="320" width="3.5" height="80" rx="1.75" fill="#6E4FF0"/>
+<text x="50" y="340.0" font-size="14" font-weight="650" fill="#101828" text-anchor="start">Assemble context</text>
+<text x="50" y="359.0" font-size="12" font-weight="400" fill="#475467" text-anchor="start">agent prompt (markdown)</text>
+<text x="50" y="375.0" font-size="12" font-weight="400" fill="#475467" text-anchor="start">RESEARCH.md project memory</text>
+<text x="50" y="391.0" font-size="12" font-weight="400" fill="#475467" text-anchor="start">skills index · tool JSON schemas</text>
+<path d="M300,360 L318,360 L318,182 L358,182" fill="none" stroke="#2447D6" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#ab)"/>
+<rect x="332" y="100" width="612" height="520" rx="16" fill="#F5F3FF" stroke="#DDD6FE" stroke-width="1.2"/>
+<circle cx="362" cy="124" r="11" fill="#6E4FF0"/>
+<text x="362" y="128.5" font-size="12" font-weight="700" fill="#fff" text-anchor="middle">1</text>
+<text x="382" y="129" font-size="12" font-weight="700" fill="#6E4FF0" text-anchor="start" letter-spacing="0.6">LEAD AGENT LOOP</text>
+<text x="924" y="129" font-size="12" font-weight="500" fill="#475467" text-anchor="end">≤ max turns · tool budget</text>
+<rect x="360" y="144" width="250" height="76" rx="10" fill="#FFFFFF" stroke="#DDD6FE" stroke-width="1.2" filter="url(#sh)"/>
+<rect x="361" y="156" width="3.5" height="52" rx="1.75" fill="#6E4FF0"/>
+<text x="378" y="170.0" font-size="14" font-weight="650" fill="#101828" text-anchor="start">Model call → Step</text>
+<text x="378" y="189.0" font-size="12" font-weight="400" fill="#475467" text-anchor="start">thought · tool_calls[]</text>
+<text x="378" y="205.0" font-size="12" font-weight="400" fill="#475467" text-anchor="start">final_answer (schema-validated)</text>
+<path d="M790,140 L882,182 L790,224 L698,182 Z" fill="#FFFFFF" stroke="#6E4FF0" stroke-width="1.4" filter="url(#sh)"/>
+<text x="790" y="187" font-size="13.5" font-weight="650" fill="#101828" text-anchor="middle">Final answer?</text>
+<path d="M610,182 L696,182" fill="none" stroke="#98A2B3" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#ag)"/>
+<path d="M790,224 L790,262" fill="none" stroke="#98A2B3" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#ag)"/>
+<rect x="729.5" y="232" width="121.0" height="22" rx="11" fill="#FFFFFF" stroke="#E4E7EC"/>
+<text x="790" y="247" font-size="11.5" font-weight="600" fill="#475467" text-anchor="middle">no · tool calls</text>
+<rect x="676" y="264" width="228" height="80" rx="10" fill="#FFFFFF" stroke="#FEDF89" stroke-width="1.2" filter="url(#sh)"/>
+<rect x="677" y="276" width="3.5" height="56" rx="1.75" fill="#DC6803"/>
+<text x="694" y="292.0" font-size="14" font-weight="650" fill="#101828" text-anchor="start">Pre-tool hooks</text>
+<text x="694" y="311.0" font-size="12" font-weight="400" fill="#475467" text-anchor="start">budget guard</text>
+<text x="694" y="327.0" font-size="12" font-weight="400" fill="#475467" text-anchor="start">permission: auto · ask · readonly</text>
+<path d="M735,344 L735,378" fill="none" stroke="#98A2B3" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#ag)"/>
+<path d="M845,344 L845,378" fill="none" stroke="#98A2B3" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#ag)"/>
+<rect x="676" y="380" width="110" height="70" rx="10" fill="#FFFFFF" stroke="#B9E6FE" stroke-width="1.2" filter="url(#sh)"/>
+<rect x="677" y="392" width="3.5" height="46" rx="1.75" fill="#0B8ACF"/>
+<text x="731.0" y="410.75" font-size="13.5" font-weight="650" fill="#101828" text-anchor="middle">Read tools</text>
+<text x="731.0" y="429.75" font-size="12" font-weight="400" fill="#475467" text-anchor="middle">in parallel</text>
+<rect x="794" y="380" width="110" height="70" rx="10" fill="#FFFFFF" stroke="#B9E6FE" stroke-width="1.2" filter="url(#sh)"/>
+<rect x="795" y="392" width="3.5" height="46" rx="1.75" fill="#0B8ACF"/>
+<text x="849.0" y="410.75" font-size="13.5" font-weight="650" fill="#101828" text-anchor="middle">Write tools</text>
+<text x="849.0" y="429.75" font-size="12" font-weight="400" fill="#475467" text-anchor="middle">in order</text>
+<path d="M731,450 L731,484" fill="none" stroke="#98A2B3" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#ag)"/>
+<path d="M849,450 L849,484" fill="none" stroke="#98A2B3" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#ag)"/>
+<rect x="676" y="486" width="228" height="74" rx="10" fill="#FFFFFF" stroke="#FEDF89" stroke-width="1.2" filter="url(#sh)"/>
+<rect x="677" y="498" width="3.5" height="50" rx="1.75" fill="#DC6803"/>
+<text x="694" y="519.0" font-size="14" font-weight="650" fill="#101828" text-anchor="start">Post-tool hooks</text>
+<text x="694" y="538.0" font-size="12" font-weight="400" fill="#475467" text-anchor="start">provenance → session events (4)</text>
+<path d="M676,523 L612,523" fill="none" stroke="#98A2B3" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#ag)"/>
+<rect x="360" y="486" width="250" height="74" rx="10" fill="#FFFFFF" stroke="#DDD6FE" stroke-width="1.2" filter="url(#sh)"/>
+<rect x="361" y="498" width="3.5" height="50" rx="1.75" fill="#6E4FF0"/>
+<text x="378" y="511.0" font-size="14" font-weight="650" fill="#101828" text-anchor="start">Context manager</text>
+<text x="378" y="530.0" font-size="12" font-weight="400" fill="#475467" text-anchor="start">large results → handle + summary</text>
+<text x="378" y="546.0" font-size="12" font-weight="400" fill="#475467" text-anchor="start">compaction of old turns</text>
+<path d="M485,486 L485,222" fill="none" stroke="#98A2B3" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#ag)"/>
+<text x="500" y="352" font-size="12" font-weight="600" fill="#475467" text-anchor="start">next turn</text>
+<text x="976" y="116" font-size="11" font-weight="700" fill="#DC6803" text-anchor="start" letter-spacing="0.6">ANSWER — ONLY WITH VERIFIED EVIDENCE</text>
+<path d="M882,182 L974,182" fill="none" stroke="#2447D6" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#ab)"/>
+<rect x="909.5" y="171" width="37.0" height="22" rx="11" fill="#FFFFFF" stroke="#E4E7EC"/>
+<text x="928" y="186" font-size="11.5" font-weight="600" fill="#475467" text-anchor="middle">yes</text>
+<rect x="976" y="144" width="270" height="78" rx="10" fill="#FFFFFF" stroke="#FEDF89" stroke-width="1.2" filter="url(#sh)"/>
+<rect x="977" y="156" width="3.5" height="54" rx="1.75" fill="#DC6803"/>
+<text x="994" y="171.0" font-size="14" font-weight="650" fill="#101828" text-anchor="start">Citation guard</text>
+<text x="994" y="190.0" font-size="12" font-weight="400" fill="#475467" text-anchor="start">drops chunk ids never retrieved</text>
+<text x="994" y="206.0" font-size="12" font-weight="400" fill="#475467" text-anchor="start">renumbers as [C1] [C2] …</text>
+<path d="M1246,183 L1286,183" fill="none" stroke="#2447D6" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#ab)"/>
+<rect x="1288" y="144" width="280" height="78" rx="10" fill="#FFFFFF" stroke="#FEDF89" stroke-width="1.2" filter="url(#sh)"/>
+<rect x="1289" y="156" width="3.5" height="54" rx="1.75" fill="#DC6803"/>
+<text x="1306" y="171.0" font-size="14" font-weight="650" fill="#101828" text-anchor="start">cite_check</text>
+<text x="1306" y="190.0" font-size="12" font-weight="400" fill="#475467" text-anchor="start">fast model re-reads each cited chunk</text>
+<text x="1306" y="206.0" font-size="12" font-weight="400" fill="#475467" text-anchor="start">flags weak support</text>
+<path d="M1428,222 L1428,258" fill="none" stroke="#2447D6" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#ab)"/>
+<rect x="1104" y="260" width="464" height="78" rx="10" fill="#FFFFFF" stroke="#C7D4FB" stroke-width="1.2" filter="url(#sh)"/>
+<rect x="1105" y="272" width="3.5" height="54" rx="1.75" fill="#2447D6"/>
+<text x="1122" y="287.0" font-size="14" font-weight="650" fill="#101828" text-anchor="start">Research brief + evidence panel</text>
+<text x="1122" y="306.0" font-size="12" font-weight="400" fill="#475467" text-anchor="start">streamed to the client · every citation → paper, section, page</text>
+<text x="1122" y="322.0" font-size="12" font-weight="400" fill="#475467" text-anchor="start">highlighted passage in the annotated PDF</text>
+<rect x="976" y="364" width="592" height="92" rx="10" fill="#FFFFFF" stroke="#E4E7EC" stroke-width="1.2" filter="url(#sh)"/>
+<rect x="977" y="376" width="3.5" height="68" rx="1.75" fill="#475467"/>
+<text x="994" y="398.0" font-size="14" font-weight="650" fill="#101828" text-anchor="start">Why it is not a chatbot</text>
+<text x="994" y="417.0" font-size="12" font-weight="400" fill="#475467" text-anchor="start">structured steps instead of free-form chat · typed tools over a persistent graph</text>
+<text x="994" y="433.0" font-size="12" font-weight="400" fill="#475467" text-anchor="start">answers cannot cite what was not retrieved · every step is logged and auditable</text>
+<rect x="332" y="652" width="612" height="236" rx="16" fill="#F0F9FF" stroke="#B9E6FE" stroke-width="1.2"/>
+<circle cx="362" cy="676" r="11" fill="#0B8ACF"/>
+<text x="362" y="680.5" font-size="12" font-weight="700" fill="#fff" text-anchor="middle">2</text>
+<text x="382" y="681" font-size="12" font-weight="700" fill="#0B8ACF" text-anchor="start" letter-spacing="0.6">TYPED TOOL REGISTRY</text>
+<text x="924" y="681" font-size="12" font-weight="500" fill="#475467" text-anchor="end">Pydantic → JSON schema</text>
+<rect x="356" y="690" width="276" height="84" rx="10" fill="#FFFFFF" stroke="#B9E6FE" stroke-width="1.2" filter="url(#sh)"/>
+<rect x="357" y="702" width="3.5" height="60" rx="1.75" fill="#0B8ACF"/>
+<text x="374" y="712.0" font-size="14" font-weight="650" fill="#101828" text-anchor="start">Retrieval</text>
+<text x="374" y="731.0" font-size="12" font-weight="400" fill="#475467" text-anchor="start">search_chunks · get_paper</text>
+<text x="374" y="747.0" font-size="12" font-weight="400" fill="#475467" text-anchor="start">get_claims · get_equations</text>
+<text x="374" y="763.0" font-size="12" font-weight="400" fill="#475467" text-anchor="start">results_matrix · list_papers</text>
+<rect x="642" y="690" width="276" height="84" rx="10" fill="#FFFFFF" stroke="#B9E6FE" stroke-width="1.2" filter="url(#sh)"/>
+<rect x="643" y="702" width="3.5" height="60" rx="1.75" fill="#0B8ACF"/>
+<text x="660" y="712.0" font-size="14" font-weight="650" fill="#101828" text-anchor="start">Graph</text>
+<text x="660" y="731.0" font-size="12" font-weight="400" fill="#475467" text-anchor="start">graph_query:</text>
+<text x="660" y="747.0" font-size="12" font-weight="400" fill="#475467" text-anchor="start">neighbourhood · path</text>
+<text x="660" y="763.0" font-size="12" font-weight="400" fill="#475467" text-anchor="start">similar · central</text>
+<rect x="356" y="782" width="276" height="84" rx="10" fill="#FFFFFF" stroke="#B9E6FE" stroke-width="1.2" filter="url(#sh)"/>
+<rect x="357" y="794" width="3.5" height="60" rx="1.75" fill="#0B8ACF"/>
+<text x="374" y="804.0" font-size="14" font-weight="650" fill="#101828" text-anchor="start">Literature</text>
+<text x="374" y="823.0" font-size="12" font-weight="400" fill="#475467" text-anchor="start">search_literature</text>
+<text x="374" y="839.0" font-size="12" font-weight="400" fill="#475467" text-anchor="start">OpenAlex · before-date</text>
+<text x="374" y="855.0" font-size="12" font-weight="400" fill="#475467" text-anchor="start">prior-art queries</text>
+<rect x="642" y="782" width="276" height="84" rx="10" fill="#FFFFFF" stroke="#B9E6FE" stroke-width="1.2" filter="url(#sh)"/>
+<rect x="643" y="794" width="3.5" height="60" rx="1.75" fill="#0B8ACF"/>
+<text x="660" y="804.0" font-size="14" font-weight="650" fill="#101828" text-anchor="start">Knowledge ops</text>
+<text x="660" y="823.0" font-size="12" font-weight="400" fill="#475467" text-anchor="start">ingest · run_analysis</text>
+<text x="660" y="839.0" font-size="12" font-weight="400" fill="#475467" text-anchor="start">get_analysis · remember</text>
+<text x="660" y="855.0" font-size="12" font-weight="400" fill="#475467" text-anchor="start">load_skill · corpus_stats</text>
+<path d="M790,560 L790,620 L790,650" fill="none" stroke="#98A2B3" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#ag)"/>
+<text x="800" y="640" font-size="12" font-weight="600" fill="#475467" text-anchor="start">invoke</text>
+<rect x="976" y="484" width="592" height="404" rx="16" fill="#FDF2FA" stroke="#FBCFE8" stroke-width="1.2"/>
+<circle cx="1006" cy="508" r="11" fill="#C11574"/>
+<text x="1006" y="512.5" font-size="12" font-weight="700" fill="#fff" text-anchor="middle">3</text>
+<text x="1026" y="513" font-size="12" font-weight="700" fill="#C11574" text-anchor="start" letter-spacing="0.6">SPECIALIST SUBAGENTS</text>
+<text x="1548" y="513" font-size="12" font-weight="500" fill="#475467" text-anchor="end">fresh context · scoped tools</text>
+<rect x="1000" y="522" width="544" height="50" rx="10" fill="#FFFFFF" stroke="#FBCFE8" stroke-width="1.2" filter="url(#sh)"/>
+<rect x="1001" y="534" width="3.5" height="26" rx="1.75" fill="#C11574"/>
+<text x="1018" y="543.0" font-size="14" font-weight="650" fill="#101828" text-anchor="start">delegate(agent, task)</text>
+<text x="1018" y="562.0" font-size="12" font-weight="400" fill="#475467" text-anchor="start">lead-only tool · returns a report, not a transcript</text>
+<rect x="1000" y="586" width="268" height="62" rx="10" fill="#FFFFFF" stroke="#FBCFE8" stroke-width="1.2" filter="url(#sh)"/>
+<rect x="1001" y="598" width="3.5" height="38" rx="1.75" fill="#C11574"/>
+<text x="1018" y="613.0" font-size="14" font-weight="650" fill="#101828" text-anchor="start">Librarian</text>
+<text x="1018" y="632.0" font-size="12" font-weight="400" fill="#475467" text-anchor="start">expand corpus · ingest · fast model</text>
+<rect x="1276" y="586" width="268" height="62" rx="10" fill="#FFFFFF" stroke="#FBCFE8" stroke-width="1.2" filter="url(#sh)"/>
+<rect x="1277" y="598" width="3.5" height="38" rx="1.75" fill="#C11574"/>
+<text x="1294" y="613.0" font-size="14" font-weight="650" fill="#101828" text-anchor="start">Mathematician</text>
+<text x="1294" y="632.0" font-size="12" font-weight="400" fill="#475467" text-anchor="start">equations · derivations · lead model</text>
+<rect x="1000" y="658" width="268" height="62" rx="10" fill="#FFFFFF" stroke="#FBCFE8" stroke-width="1.2" filter="url(#sh)"/>
+<rect x="1001" y="670" width="3.5" height="38" rx="1.75" fill="#C11574"/>
+<text x="1018" y="685.0" font-size="14" font-weight="650" fill="#101828" text-anchor="start">Novelty assessor</text>
+<text x="1018" y="704.0" font-size="12" font-weight="400" fill="#475467" text-anchor="start">prior art · verdicts · lead model</text>
+<rect x="1276" y="658" width="268" height="62" rx="10" fill="#FFFFFF" stroke="#FBCFE8" stroke-width="1.2" filter="url(#sh)"/>
+<rect x="1277" y="670" width="3.5" height="38" rx="1.75" fill="#C11574"/>
+<text x="1294" y="685.0" font-size="14" font-weight="650" fill="#101828" text-anchor="start">Reviewer</text>
+<text x="1294" y="704.0" font-size="12" font-weight="400" fill="#475467" text-anchor="start">venue form · weaknesses · lead model</text>
+<rect x="1000" y="730" width="268" height="62" rx="10" fill="#FFFFFF" stroke="#FBCFE8" stroke-width="1.2" filter="url(#sh)"/>
+<rect x="1001" y="742" width="3.5" height="38" rx="1.75" fill="#C11574"/>
+<text x="1018" y="757.0" font-size="14" font-weight="650" fill="#101828" text-anchor="start">Repo scout</text>
+<text x="1018" y="776.0" font-size="12" font-weight="400" fill="#475467" text-anchor="start">code · repo map · fast model</text>
+<rect x="1276" y="730" width="268" height="62" rx="10" fill="#FFFFFF" stroke="#FBCFE8" stroke-width="1.2" filter="url(#sh)"/>
+<rect x="1277" y="742" width="3.5" height="38" rx="1.75" fill="#C11574"/>
+<text x="1294" y="757.0" font-size="14" font-weight="650" fill="#101828" text-anchor="start">Lit reviewer</text>
+<text x="1294" y="776.0" font-size="12" font-weight="400" fill="#475467" text-anchor="start">taxonomy · gaps · lead model</text>
+<rect x="1000" y="802" width="268" height="62" rx="10" fill="#FFFFFF" stroke="#FBCFE8" stroke-width="1.2" filter="url(#sh)"/>
+<rect x="1001" y="814" width="3.5" height="38" rx="1.75" fill="#C11574"/>
+<text x="1018" y="829.0" font-size="14" font-weight="650" fill="#101828" text-anchor="start">Builder</text>
+<text x="1018" y="848.0" font-size="12" font-weight="400" fill="#475467" text-anchor="start">experiment plans · lead model</text>
+<path d="M904,415 L960,415 L960,547 L998,547" fill="none" stroke="#98A2B3" stroke-width="1.6" stroke-dasharray="6 5" stroke-linejoin="round" marker-end="url(#ag)"/>
+<rect x="924.0" y="459" width="72.0" height="22" rx="11" fill="#FFFFFF" stroke="#E4E7EC"/>
+<text x="960" y="474" font-size="11.5" font-weight="600" fill="#475467" text-anchor="middle">delegate</text>
+<rect x="32" y="920" width="1536" height="166" rx="16" fill="#ECFDF3" stroke="#ABEFC6" stroke-width="1.2"/>
+<circle cx="62" cy="944" r="11" fill="#079455"/>
+<text x="62" y="948.5" font-size="12" font-weight="700" fill="#fff" text-anchor="middle">4</text>
+<text x="82" y="949" font-size="12" font-weight="700" fill="#079455" text-anchor="start" letter-spacing="0.6">SHARED STATE &amp; AUDIT</text>
+<path d="M56,969 a150.0,9 0 0,1 300,0 v82 a150.0,9 0 0,1 -300,0 z" fill="#FFFFFF" stroke="#079455" stroke-width="1.3" filter="url(#sh)"/>
+<path d="M56,969 a150.0,9 0 0,0 300,0" fill="none" stroke="#079455" stroke-width="1.3"/>
+<text x="206.0" y="1003.5" font-size="14" font-weight="650" fill="#101828" text-anchor="middle">Warehouse + graph</text>
+<text x="206.0" y="1022.5" font-size="12" font-weight="400" fill="#475467" text-anchor="middle">claims · equations · results</text>
+<text x="206.0" y="1038.5" font-size="12" font-weight="400" fill="#475467" text-anchor="middle">chunks · concepts</text>
+<path d="M380,969 a130.0,9 0 0,1 260,0 v82 a130.0,9 0 0,1 -260,0 z" fill="#FFFFFF" stroke="#079455" stroke-width="1.3" filter="url(#sh)"/>
+<path d="M380,969 a130.0,9 0 0,0 260,0" fill="none" stroke="#079455" stroke-width="1.3"/>
+<text x="510.0" y="1003.5" font-size="14" font-weight="650" fill="#101828" text-anchor="middle">Analyses</text>
+<text x="510.0" y="1022.5" font-size="12" font-weight="400" fill="#475467" text-anchor="middle">stored analyzer reports</text>
+<text x="510.0" y="1038.5" font-size="12" font-weight="400" fill="#475467" text-anchor="middle">queued as jobs</text>
+<path d="M664,969 a150.0,9 0 0,1 300,0 v82 a150.0,9 0 0,1 -300,0 z" fill="#FFFFFF" stroke="#079455" stroke-width="1.3" filter="url(#sh)"/>
+<path d="M664,969 a150.0,9 0 0,0 300,0" fill="none" stroke="#079455" stroke-width="1.3"/>
+<text x="814.0" y="1003.5" font-size="14" font-weight="650" fill="#101828" text-anchor="middle">Session events</text>
+<text x="814.0" y="1022.5" font-size="12" font-weight="400" fill="#475467" text-anchor="middle">written by post-tool hooks</text>
+<text x="814.0" y="1038.5" font-size="12" font-weight="400" fill="#475467" text-anchor="middle">append-only · tokens · timing · user</text>
+<rect x="988" y="960" width="556" height="100" rx="10" fill="#FFFFFF" stroke="#ABEFC6" stroke-width="1.2" filter="url(#sh)"/>
+<rect x="989" y="972" width="3.5" height="76" rx="1.75" fill="#079455"/>
+<text x="1006" y="998.0" font-size="14" font-weight="650" fill="#101828" text-anchor="start">Agent activity &amp; admin audit</text>
+<text x="1006" y="1017.0" font-size="12" font-weight="400" fill="#475467" text-anchor="start">who ran which agent · every reasoning step and tool call</text>
+<text x="1006" y="1033.0" font-size="12" font-weight="400" fill="#475467" text-anchor="start">results preview · tokens · duration · status</text>
+<path d="M964,1010 L986,1010" fill="none" stroke="#98A2B3" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#ag)"/>
+<path d="M420,888 L420,925 L300,925 L300,958" fill="none" stroke="#98A2B3" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#ag)"/>
+<rect x="310.0" y="914" width="100.0" height="22" rx="11" fill="#FFFFFF" stroke="#E4E7EC"/>
+<text x="360" y="929" font-size="11.5" font-weight="600" fill="#475467" text-anchor="middle">read / write</text>
+<path d="M780,888 L780,925 L510,925 L510,958" fill="none" stroke="#98A2B3" stroke-width="1.6" stroke-dasharray="6 5" stroke-linejoin="round" marker-end="url(#ag)"/>
+<rect x="605.5" y="914" width="79.0" height="22" rx="11" fill="#FFFFFF" stroke="#E4E7EC"/>
+<text x="645" y="929" font-size="11.5" font-weight="600" fill="#475467" text-anchor="middle">queue job</text>
+</svg>

@@ -106,3 +106,14 @@ def test_clean_text_strips_nul():
     from scholargraph.textutil import clean_text
 
     assert clean_text("a\x00b\x07c\nd\te") == "abc\nd\te"
+
+
+def test_citation_groups_and_bare_ids_are_normalized():
+    ctx = ToolContext(db_factory=lambda: None, workspace_id="w", user_id=None)
+    a, b, z = "a" * 32, "b" * 32, "c" * 32
+    for cid in (a, b):
+        ctx.citations[cid] = {"paper_id": "p", "paper_title": "T", "section": "1", "page": 1, "quote": "q"}
+    text, cites = finalize_citations(ctx, f"One [chunk:{a}, chunk:{b}]. Two [chunk:{a}; {z}]. Three chunk:{b}.")
+    assert "chunk:" not in text and z not in text
+    assert text == "One [C1][C2]. Two [C1]. Three [C2]."
+    assert [c["marker"] for c in cites] == ["C1", "C2"]

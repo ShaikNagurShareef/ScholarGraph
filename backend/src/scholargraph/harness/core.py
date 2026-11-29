@@ -174,6 +174,10 @@ class Step(BaseModel):
 
 
 CITE_RE = re.compile(r"\[chunk:([0-9a-f]{32})\]")
+# groups like [chunk:a, chunk:b] / [chunk:a; b] / (chunk:a) and bare chunk:a mentions
+CITE_GROUP_RE = re.compile(r"[\[(]\s*(?:chunk:)?[0-9a-f]{32}(?:\s*[,;]\s*(?:chunk:)?[0-9a-f]{32})*\s*[\])]")
+BARE_CITE_RE = re.compile(r"chunk:([0-9a-f]{32})")
+HEX_RE = re.compile(r"[0-9a-f]{32}")
 
 
 def _system_prompt(agent: AgentDef, tools: list[Tool], memory: str) -> str:
@@ -185,7 +189,8 @@ def _system_prompt(agent: AgentDef, tools: list[Tool], memory: str) -> str:
 - Work in steps. Each step return JSON: thought, tool_calls (list of {{name, arguments_json}}), final_answer.
 - Call tools to gather evidence before answering. Several read-only tool calls may be issued in one step.
 - Every factual sentence in the final answer must cite evidence chunks as [chunk:<chunk_id>] using ids returned by
-  search tools. Never invent chunk ids. If the corpus lacks evidence, say so explicitly.
+  search tools — one id per bracket, e.g. [chunk:<id1>][chunk:<id2>]. Never invent chunk ids, never list ids
+  outside brackets. If the corpus lacks evidence, say so explicitly.
 - When you have enough evidence, return tool_calls=[] and the final_answer.
 
 ## Project memory (RESEARCH.md)
@@ -284,19 +289,26 @@ def finalize_citations(ctx: ToolContext, answer: str) -> tuple[str, list[dict]]:
     markers: dict[str, str] = {}
     cites: list[dict] = []
 
-    def sub(m: re.Match) -> str:
-        cid = m.group(1)
+    def mark(cid: str) -> str | None:
         info = ctx.citations.get(cid)
         if info is None:
-            return ""  # unsupported citation dropped
+            return None  # unsupported citation dropped
         if cid not in markers:
             markers[cid] = f"C{len(markers) + 1}"
             cites.append({"marker": markers[cid], "chunk_id": cid, **info})
-        return f"[{markers[cid]}]"
+        return markers[cid]
 
-    text = CITE_RE.sub(sub, answer)
+    def group(m: re.Match) -> str:
+        if "chunk:" not in m.group(0) and m.group(0).startswith("("):
+            return m.group(0)  # a plain parenthesised hex string that is not a citation
+        out = [mk for mk in (mark(cid) for cid in HEX_RE.findall(m.group(0))) if mk]
+        return "".join(f"[{mk}]" for mk in dict.fromkeys(out))
+
+    text = CITE_GROUP_RE.sub(group, answer)
+    text = BARE_CITE_RE.sub(lambda m: f"[{mark(m.group(1))}]" if mark(m.group(1)) else "", text)
     text = re.sub(r"\[\s*\]", "", text)
     text = re.sub(r"(\[C\d+\])(?:\s*\1)+", r"\1", text)
+    text = re.sub(r"[ \t]+([.,;:])", r"\1", text)
     return text, cites
 
 

@@ -94,7 +94,7 @@ body {
 .prose-sg pre code { background: transparent; color: inherit; padding: 0; }
 .prose-sg table { display: block; width: 100%; overflow-x: auto; border-collapse: separate; border-spacing: 0; font-size: 13.5px; border: 1px solid var(--color-ink-200); border-radius: 10px; }
 .prose-sg thead th { background: var(--color-ink-50); color: var(--color-ink-600); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; text-align: left; padding: 0.6rem 0.85rem; border-bottom: 1px solid var(--color-ink-200); white-space: nowrap; }
-.prose-sg td { padding: 0.65rem 0.85rem; border-bottom: 1px solid var(--color-ink-100); vertical-align: top; color: var(--color-ink-700); }
+.prose-sg td { min-width: 110px; padding: 0.65rem 0.85rem; border-bottom: 1px solid var(--color-ink-100); vertical-align: top; color: var(--color-ink-700); }
 .prose-sg tr:last-child td { border-bottom: 0; }
 .prose-sg hr { border-color: var(--color-ink-200); margin: 2rem 0; }
 .prose-sg strong { color: var(--color-ink-900); font-weight: 600; }

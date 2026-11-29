@@ -1,0 +1,394 @@
+"use client";
+
+export const API_URL = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:7860").replace(/\/$/, "");
+
+const TOKEN_KEY = "sg_token";
+const WS_KEY = "sg_ws";
+
+// ---------- storage ----------
+function safeGet(key: string): string | null {
+  try {
+    return typeof window === "undefined" ? null : window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+function safeSet(key: string, value: string | null) {
+  try {
+    if (value === null) window.localStorage.removeItem(key);
+    else window.localStorage.setItem(key, value);
+  } catch {
+    /* ignore */
+  }
+}
+
+export const getToken = () => safeGet(TOKEN_KEY);
+export const setToken = (t: string | null) => safeSet(TOKEN_KEY, t);
+export const getWorkspaceId = () => safeGet(WS_KEY);
+export const setWorkspaceId = (id: string | null) => safeSet(WS_KEY, id);
+
+export function signOut() {
+  setToken(null);
+  setWorkspaceId(null);
+  if (typeof window !== "undefined") window.location.href = "/login";
+}
+
+// ---------- types ----------
+export type Id = string;
+
+export interface TokenResponse {
+  access_token: string;
+  token_type: string;
+}
+export interface Me {
+  user: { id: Id; email: string; name: string };
+  orgs: { id: Id; name: string; role: string }[];
+  workspaces: { id: Id; name: string; org_id: Id }[];
+}
+export interface Workspace {
+  id: Id;
+  name: string;
+  org_id: Id;
+  paper_count?: number;
+}
+export interface ApiKey {
+  id: Id;
+  name: string;
+  prefix: string;
+  created_at: string;
+}
+export interface CreatedApiKey {
+  id: Id;
+  name: string;
+  key: string;
+}
+export type PaperStatus = "queued" | "processing" | "ready" | "failed";
+export interface PaperSummary {
+  id: Id;
+  title: string | null;
+  authors: string[];
+  year: number | null;
+  venue: string | null;
+  arxiv_id: string | null;
+  doi: string | null;
+  status: PaperStatus;
+  tldr: string | null;
+  created_at: string;
+}
+export interface Claim {
+  id: Id;
+  kind: string;
+  text: string;
+  section: string | null;
+  page: number | null;
+  quote: string | null;
+  confidence: number | null;
+  verified: boolean | null;
+}
+export interface Equation {
+  id: Id;
+  label: string | null;
+  latex: string;
+  role: string | null;
+  section: string | null;
+  page: number | null;
+  symbols: { symbol: string; meaning: string }[];
+  depends_on: string[];
+}
+export interface Result {
+  id: Id;
+  method: string;
+  dataset: string;
+  metric: string;
+  value: string | number;
+  setting: string | null;
+  is_proposed: boolean;
+  quote: string | null;
+}
+export interface Concept {
+  id: Id;
+  kind: string;
+  name: string;
+  role: string | null;
+}
+export interface Repository {
+  id: Id;
+  url: string;
+  stars: number | null;
+  score: number | null;
+  official: boolean;
+  license: string | null;
+  source: string | null;
+}
+export type AnalysisKind = "math" | "novelty" | "review" | "repos" | "litreview" | "buildon";
+export interface AnalysisRef {
+  id: Id;
+  kind: AnalysisKind;
+  status: string;
+  created_at: string;
+}
+export interface PaperDetail extends Omit<PaperSummary, "created_at"> {
+  abstract: string | null;
+  problem_statement: string | null;
+  claims: Claim[];
+  equations: Equation[];
+  results: Result[];
+  concepts: Concept[];
+  repositories: Repository[];
+  analyses: AnalysisRef[];
+}
+export interface Job {
+  id: Id;
+  kind: string;
+  status: "queued" | "running" | "done" | "failed";
+  error: string | null;
+  progress: number | null;
+  paper_id: Id | null;
+  created_at: string;
+}
+export interface GraphNodeData {
+  id: string;
+  label: string;
+  type: string;
+  kind?: string;
+  year?: number;
+  community?: number;
+  [k: string]: unknown;
+}
+export interface GraphEdgeData {
+  id: string;
+  source: string;
+  target: string;
+  relation: string;
+}
+export interface GraphResponse {
+  elements: { nodes: { data: GraphNodeData }[]; edges: { data: GraphEdgeData }[] };
+  stats: { nodes: number; edges: number; communities: number };
+}
+export interface Citation {
+  marker: string;
+  chunk_id: string;
+  paper_id: string;
+  paper_title: string;
+  section: string | null;
+  page: number | null;
+  quote: string;
+}
+export interface AskStep {
+  type: "tool_call" | "tool_result" | "status";
+  name: string;
+  summary: string;
+}
+export interface AskAnswer {
+  text: string;
+  citations: Citation[];
+}
+export interface AnalysisSummary {
+  id: Id;
+  kind: AnalysisKind;
+  paper_id: Id | null;
+  paper_title: string | null;
+  status: string;
+  created_at: string;
+}
+export interface AnalysisDetail {
+  id: Id;
+  kind: AnalysisKind;
+  paper_id: Id | null;
+  status: string;
+  markdown: string | null;
+  data: unknown;
+  created_at: string;
+  session_id: string | null;
+  error: string | null;
+}
+export interface AnalysisOptions {
+  venue?: string;
+  mode?: string;
+  topic?: string;
+}
+
+// ---------- core fetch ----------
+export class ApiError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+function handle401() {
+  setToken(null);
+  if (typeof window !== "undefined" && !window.location.pathname.startsWith("/login")) {
+    window.location.href = "/login";
+  }
+}
+
+export async function rawFetch(path: string, init: RequestInit = {}): Promise<Response> {
+  const headers = new Headers(init.headers);
+  const token = getToken();
+  if (token) headers.set("Authorization", `Bearer ${token}`);
+  if (init.body && !(init.body instanceof FormData) && !headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
+  }
+  const res = await fetch(`${API_URL}${path}`, { ...init, headers });
+  if (res.status === 401 && token) {
+    handle401();
+  }
+  if (!res.ok) {
+    let msg = `${res.status} ${res.statusText}`;
+    try {
+      const body = await res.json();
+      if (body?.detail) msg = typeof body.detail === "string" ? body.detail : JSON.stringify(body.detail);
+      else if (body?.message) msg = body.message;
+    } catch {
+      /* ignore */
+    }
+    throw new ApiError(res.status, msg);
+  }
+  return res;
+}
+
+async function req<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const res = await rawFetch(path, init);
+  if (res.status === 204) return undefined as T;
+  const text = await res.text();
+  return (text ? JSON.parse(text) : undefined) as T;
+}
+
+const json = (method: string, body?: unknown): RequestInit => ({
+  method,
+  body: body === undefined ? undefined : JSON.stringify(body),
+});
+
+const ws = (wsId: string) => `/workspaces/${encodeURIComponent(wsId)}`;
+
+// ---------- endpoints ----------
+export const api = {
+  healthz: () => req<{ status: string }>("/healthz"),
+
+  signup: (b: { email: string; password: string; name: string; org_name: string }) =>
+    req<TokenResponse>("/auth/signup", json("POST", b)),
+  login: (b: { email: string; password: string }) => req<TokenResponse>("/auth/login", json("POST", b)),
+  me: () => req<Me>("/me"),
+
+  workspaces: () => req<Workspace[]>("/workspaces"),
+  createWorkspace: (name: string, org_id?: string) =>
+    req<Workspace>("/workspaces", json("POST", { name, ...(org_id ? { org_id } : {}) })),
+
+  apiKeys: (w: string) => req<ApiKey[]>(`${ws(w)}/api-keys`),
+  createApiKey: (w: string, name: string) => req<CreatedApiKey>(`${ws(w)}/api-keys`, json("POST", { name })),
+
+  papers: (w: string) => req<PaperSummary[]>(`${ws(w)}/papers`),
+  addPaper: (w: string, source: string) =>
+    req<{ paper_id: string; job_id: string }>(`${ws(w)}/papers`, json("POST", { source })),
+  uploadPaper: (w: string, file: File) => {
+    const fd = new FormData();
+    fd.append("file", file);
+    return req<{ paper_id: string; job_id: string }>(`${ws(w)}/papers/upload`, { method: "POST", body: fd });
+  },
+  paper: (w: string, pid: string) => req<PaperDetail>(`${ws(w)}/papers/${encodeURIComponent(pid)}`),
+  deletePaper: (w: string, pid: string) => req<void>(`${ws(w)}/papers/${encodeURIComponent(pid)}`, { method: "DELETE" }),
+
+  jobs: (w: string) => req<Job[]>(`${ws(w)}/jobs`),
+
+  graph: (w: string, types: string[]) =>
+    req<GraphResponse>(`${ws(w)}/graph?types=${encodeURIComponent(types.join(","))}`),
+  graphPath: (w: string, src: string, dst: string) =>
+    req<{ path: string[] }>(`${ws(w)}/graph/path?src=${encodeURIComponent(src)}&dst=${encodeURIComponent(dst)}`),
+  exportGraph: async (w: string, format: "graphml" | "jsonld") => {
+    const res = await rawFetch(`${ws(w)}/graph/export?format=${format}`);
+    const blob = await res.blob();
+    const cd = res.headers.get("Content-Disposition") || "";
+    const m = cd.match(/filename="?([^";]+)"?/);
+    const filename = m?.[1] || `scholargraph.${format === "graphml" ? "graphml" : "jsonld"}`;
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  },
+
+  createAnalysis: (w: string, b: { kind: AnalysisKind; paper_id?: string; options?: AnalysisOptions }) =>
+    req<{ analysis_id: string; job_id: string }>(`${ws(w)}/analyses`, json("POST", { options: {}, ...b })),
+  analyses: (w: string) => req<AnalysisSummary[]>(`${ws(w)}/analyses`),
+  analysis: (w: string, id: string) => req<AnalysisDetail>(`${ws(w)}/analyses/${encodeURIComponent(id)}`),
+};
+
+// ---------- SSE (POST) ----------
+export interface AskHandlers {
+  onStep?: (s: AskStep) => void;
+  onAnswer?: (a: AskAnswer) => void;
+  onError?: (message: string) => void;
+  onDone?: () => void;
+}
+
+export async function ask(
+  w: string,
+  body: { question: string; paper_id?: string },
+  handlers: AskHandlers,
+  signal?: AbortSignal,
+): Promise<void> {
+  const res = await rawFetch(`${ws(w)}/ask`, {
+    ...json("POST", body),
+    headers: { Accept: "text/event-stream" },
+    signal,
+  });
+  if (!res.body) throw new Error("No response body");
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let finished = false;
+
+  const dispatch = (block: string) => {
+    let event = "message";
+    const dataLines: string[] = [];
+    for (const line of block.split(/\r?\n/)) {
+      if (line.startsWith(":")) continue;
+      if (line.startsWith("event:")) event = line.slice(6).trim();
+      else if (line.startsWith("data:")) dataLines.push(line.slice(5).replace(/^ /, ""));
+    }
+    if (!dataLines.length && event === "message") return;
+    let data: unknown = {};
+    const raw = dataLines.join("\n");
+    try {
+      data = raw ? JSON.parse(raw) : {};
+    } catch {
+      data = { text: raw, message: raw };
+    }
+    const d = data as Record<string, unknown>;
+    switch (event) {
+      case "step":
+        handlers.onStep?.(d as unknown as AskStep);
+        break;
+      case "answer":
+        handlers.onAnswer?.({ text: String(d.text ?? ""), citations: (d.citations as Citation[]) ?? [] });
+        break;
+      case "error":
+        handlers.onError?.(String(d.message ?? "Unknown error"));
+        break;
+      case "done":
+        finished = true;
+        handlers.onDone?.();
+        break;
+    }
+  };
+
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const parts = buffer.split(/\r?\n\r?\n/);
+    buffer = parts.pop() ?? "";
+    for (const p of parts) dispatch(p);
+  }
+  if (buffer.trim()) dispatch(buffer);
+  if (!finished) handlers.onDone?.();
+}
+
+export function errMsg(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
+}

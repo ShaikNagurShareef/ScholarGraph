@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.env
+.env.local
+node_modules/
+.next/
+.vercel
+*.graphml
+.DS_Store
